@@ -1,6 +1,5 @@
-import { useEffect } from "react";
-import { type ReactNode } from "react";
-import { empty, move, inspect, computerMove, type Board } from "./game";
+import { useEffect, type ReactNode } from "react";
+import { inspect, type Board } from "./game";
 import s from "./Game.module.scss";
 export type MatchState = { board: Board; scores: number[] };
 export function tally(scores: number[], board: Board) {

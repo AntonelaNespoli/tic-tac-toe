@@ -62,11 +62,12 @@ export type Game = {
   xUid: string;
   oUid: string | null;
   round: number;
-  replayX: boolean;
-  replayO: boolean;
+  invitedBy: string | null;
+  declinedBy: string | null;
+  closedBy: string | null;
   createdAt: Timestamp;
 };
-const reset = () => ({ board: empty(), replayX: false, replayO: false });
+const reset = () => ({ board: empty(), invitedBy: null, declinedBy: null });
 export function invitation() {
   return btoa(
     String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))),
@@ -87,6 +88,7 @@ export async function connect(
   if (operation === "create")
     await setDoc(ref, {
       ...reset(),
+      closedBy: null,
       createdAt: serverTimestamp(),
       round: 1,
       xUid: uid,
@@ -96,7 +98,14 @@ export async function connect(
   return {
     id,
     uid,
-    leave: () => deleteDoc(ref),
+    cleanup: () => deleteDoc(ref),
+    leave: () =>
+      runTransaction(db, async (tx) => {
+        const game = (await tx.get(ref)).data() as Game | undefined;
+        if (!game || game.closedBy) return;
+        if (!game.oUid) tx.delete(ref);
+        else tx.update(ref, { closedBy: uid });
+      }),
     watch: (
       receive: (game: Game) => void,
       offline: () => void,
@@ -113,13 +122,14 @@ export async function connect(
         },
         closed,
       ),
-    act: (expected: Game, index?: number) =>
+    act: (expected: Game, action: number | "invite" | "accept" | "decline") =>
       runTransaction(db, async (tx) => {
         const g = (await tx.get(ref)).data() as Game | undefined;
-        if (!g || g.round !== expected.round || !g.oUid)
+        if (!g || g.closedBy || g.round !== expected.round || !g.oUid)
           throw Error("Stale round");
-        const { finished, turn } = inspect(g.board);
-        if (index !== undefined) {
+        const { finished, turn } = inspect(g.board, g.round);
+        if (typeof action === "number") {
+          const index = action;
           if (
             finished ||
             g.board[index] !== 0 ||
@@ -127,17 +137,18 @@ export async function connect(
             uid !== (turn === 1 ? g.xUid : g.oUid)
           )
             throw Error("Stale move");
-          tx.update(ref, { board: move(g.board, index) });
-        } else if (finished) {
-          if (g.replayX && g.replayO)
-            tx.update(ref, { ...reset(), round: g.round + 1 });
-          else {
-            tx.update(
-              ref,
-              uid === g.xUid ? { replayX: true } : { replayO: true },
-            );
-            return uid === g.xUid ? g.replayO : g.replayX;
-          }
+          tx.update(ref, { board: move(g.board, index, g.round) });
+          return;
+        }
+        if (!finished) throw Error("Incomplete round");
+        if (!g.invitedBy) {
+          if (action !== "invite") throw Error("Invitation expired");
+          tx.update(ref, { invitedBy: uid, declinedBy: null });
+        } else if (g.invitedBy !== uid) {
+          // A simultaneous invitation counts as consent on transaction retry.
+          if (action === "decline")
+            tx.update(ref, { invitedBy: null, declinedBy: uid });
+          else tx.update(ref, { ...reset(), round: g.round + 1 });
         }
       }),
   };

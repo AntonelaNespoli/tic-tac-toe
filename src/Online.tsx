@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import { connect, configured, invitation, type Room, type Game } from "./room";
+import { Dialog } from "./Dialog";
 import { Match, tally } from "./Match";
 import { inspect } from "./game";
 import s from "./Game.module.scss";
@@ -14,6 +15,7 @@ type Props = {
 
 export default function Online({ onBusy, onRoom, room }: Props) {
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   async function enter(id: string, action: Parameters<typeof connect>[1]) {
     if (!navigator.onLine) return setError("Revisá tu conexión.");
@@ -57,12 +59,21 @@ export default function Online({ onBusy, onRoom, room }: Props) {
         close={(reason) => {
           sessionStorage.removeItem(storageKey);
           onRoom();
-          setError(reason);
+          setNotice(reason);
         }}
       />
     );
   return (
     <div className={s.panel}>
+      {notice && (
+        <Dialog
+          title={notice}
+          confirm="Entendido"
+          onConfirm={() => setNotice("")}
+        >
+          Podés crear una nueva partida o unirte a otra.
+        </Dialog>
+      )}
       <div className={s.logo} aria-hidden>
         <b>✖</b> <i>◯</i>
       </div>
@@ -114,62 +125,82 @@ function Connected({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
-  const [now, setNow] = useState(Date.now);
+  const [pending, setPending] = useState<number>();
+  const [exiting, setExiting] = useState(false);
   const code = useRef<HTMLInputElement>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
+  const failed = "No pudimos recuperar la partida.";
   useEffect(() => {
     let scored = 0;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    let last: Game | undefined;
+    const disconnected = () => setOffline(true);
+    window.addEventListener("offline", disconnected);
     const stop = room.watch(
       (g) => {
+        if (g.closedBy) {
+          if (g.closedBy !== room.uid) void room.cleanup().catch(() => {});
+          close(g.closedBy === room.uid ? "" : "Tu rival abandonó la partida");
+          return;
+        }
         setOffline(false);
-        setError("");
+        if (
+          !last ||
+          last.round !== g.round ||
+          last.board.some((v, i) => g.board[i] !== v)
+        ) {
+          setPending(undefined);
+          setError("");
+        }
+        last = g;
         setGame(g);
         if (inspect(g.board).finished && g.round > scored) {
           scored = g.round;
           setScores((old) => tally(old, g.board));
         }
       },
-      () => setOffline(true),
-      () => close("La partida terminó o ya no está disponible."),
+      disconnected,
+      () => close(last && Date.now() >= deadline(last) ? expiry(last) : failed),
     );
     return () => {
       stop();
-      clearInterval(timer);
+      window.removeEventListener("offline", disconnected);
     };
   }, [room]);
-  const left = game
-    ? Math.ceil(
-        (game.createdAt.toMillis() + (game.oUid ? 60 : 10) * 60000 - now) /
-          1000,
-      )
-    : Infinity;
-  useEffect(() => {
-    if (left <= 0) {
-      void room.leave().catch(() => {});
-      close("Se venció el tiempo de la partida.");
-    }
-  }, [left]);
-  async function act(i?: number) {
-    if (!game) return;
+  const player = game?.xUid === room.uid ? 1 : 2;
+  const finished = game && inspect(game.board).finished;
+  const sent = game?.invitedBy === room.uid;
+  const invited = !!game?.invitedBy && !sent;
+  const disabled = busy || offline || pending !== undefined;
+  async function act(action: Parameters<Room["act"]>[1]) {
+    if (!game || disabled) return;
+    setError("");
     setBusy(true);
+    if (typeof action === "number") setPending(action);
     try {
-      const secondVote = await room.act(game, i);
-      if (secondVote) await room.act(game);
+      await room.act(game, action);
     } catch {
-      setError("La partida cambió. Revisá la conexión y volvé a intentar.");
+      setPending(undefined);
+      setError("No se pudo confirmar la acción. Volvé a intentar.");
     } finally {
       setBusy(false);
     }
   }
-  const player = game?.xUid === room.uid ? 1 : 2;
-  const finished = game && inspect(game.board).finished;
-  const voted = player === 1 ? game?.replayX : game?.replayO;
-  const both = game?.replayX && game.replayO;
-  function exit() {
-    void room.leave().catch(() => {});
-    close("");
+  async function exit() {
+    setBusy(true);
+    try {
+      await room.leave();
+      close("");
+    } catch {
+      setExiting(false);
+      setError("No se pudo confirmar la salida. Volvé a intentar.");
+    } finally {
+      setBusy(false);
+    }
   }
+  const exitButton = (
+    <button disabled={busy} onClick={() => setExiting(true)}>
+      Salir
+    </button>
+  );
   return (
     <>
       {!game ? (
@@ -204,46 +235,107 @@ function Connected({
           board={game.board}
           scores={scores}
           player={player}
-          blocked={busy || offline}
+
+          round={game.round}
+          blocked={disabled}
+          pending={pending}
+          offline={offline}
+          invited={invited}
           onPlay={act}
+          tools={<span>Jugás con {player === 1 ? "X" : "O"}</span>}
           action={
-            finished ? (
-              <button
-                disabled={busy || offline || (!!voted && !both)}
-                onClick={() => act()}
-              >
-                {both ? "Empezar ronda" : voted ? "Esperando…" : "Revancha"}
-              </button>
-            ) : (
-              <button onClick={() => dialog.current?.showModal()}>Salir</button>
-            )
+            <>
+              {finished && (
+                <button
+                  className={s.primary}
+                  disabled={disabled || sent}
+                  onClick={() => act(invited ? "accept" : "invite")}
+                >
+                  {sent ? "Esperando…" : invited ? "Aceptar" : "¿Jugamos otra?"}
+                </button>
+              )}
+              {exitButton}
+            </>
           }
         />
       )}
-      {game && (!game.oUid || left <= 120) && (
-        <p>
-          Tiempo restante · {Math.max(0, Math.floor(left / 60))}:
-          {String(Math.max(0, left % 60)).padStart(2, "0")}
-        </p>
+      {game && (
+        <Countdown
+          game={game}
+          expire={() => {
+            void room.cleanup().catch(() => {});
+            close(expiry(game));
+          }}
+        />
       )}
-      {(!game?.oUid || finished) && (
+      {!game?.oUid && (
         <p>
-          <button onClick={() => dialog.current?.showModal()}>
-            {game?.oUid ? "Salir" : "Cancelar invitación"}
+          <button disabled={busy} onClick={() => setExiting(true)}>
+            Cancelar invitación
           </button>
         </p>
       )}
-      <div className={s.error} role="status">
-        {offline ? "Reconectando…" : error}
+      {game?.declinedBy && game.declinedBy !== room.uid && (
+        <p role="status">Tu rival rechazó la revancha.</p>
+      )}
+      <div role="status" className={s.error}>
+        {offline ? "Conexión perdida. Reconectando…" : error}
       </div>
-      <dialog ref={dialog} aria-label="Salir">
-        <h2>¿Salir de la partida?</h2>
-        <p>Se cerrará la partida para ambos jugadores.</p>
-        <button onClick={() => dialog.current?.close()}>Seguir</button>{" "}
-        <button className={s.primary} onClick={exit}>
-          Salir
-        </button>
-      </dialog>
+      {exiting ? (
+        <Dialog
+          title="¿Salir de la partida?"
+          confirm="Salir"
+          cancel="Seguir"
+          disabled={busy}
+          onConfirm={exit}
+          onCancel={() => setExiting(false)}
+        >
+          Se cerrará la partida para ambos jugadores.
+        </Dialog>
+      ) : (
+        invited &&
+        !offline &&
+        game && (
+          <Dialog
+            title="¿Jugamos otra?"
+            cancel="Ahora no"
+            confirm="¡Dale!"
+            disabled={busy}
+            onCancel={() => act("decline")}
+            onConfirm={() => act("accept")}
+          >
+            {error ||
+              `Tu rival quiere jugar otra ronda. Empieza ${game.round % 2 ? "O" : "X"}.`}
+          </Dialog>
+        )
+      )}
     </>
+  );
+}
+function deadline(game: Game) {
+  return game.createdAt.toMillis() + (game.oUid ? 60 : 10) * 60000;
+}
+function expiry(game: Game) {
+  return game.oUid
+    ? "Se terminó el tiempo de la partida"
+    : "El código de invitación venció";
+}
+function Countdown({ game, expire }: { game: Game; expire: () => void }) {
+  const [now, setNow] = useState(Date.now);
+  const left = Math.ceil((deadline(game) - now) / 1000);
+  useEffect(() => {
+    if (left <= 0) {
+      expire();
+      return;
+    }
+    const timer = setTimeout(() => setNow(Date.now()), 1000);
+    return () => clearTimeout(timer);
+  }, [now, left]);
+  if (game.oUid && left > 120) return null;
+  return (
+    <p>
+      Tiempo restante · {Math.floor(left / 60)}:
+      {String(Math.max(0, left % 60)).padStart(2, "0")}
+    </p>
   );
 }
