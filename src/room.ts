@@ -1,3 +1,4 @@
+import { initializeAppCheck, ReCaptchaV3Provider } from "firebase/app-check";
 import { initializeApp } from "firebase/app";
 import { connectAuthEmulator, getAuth, signInAnonymously } from "firebase/auth";
 import {
@@ -29,6 +30,11 @@ const config = emulate
 export const configured = !!(config.projectId && config.apiKey && config.appId);
 function setup() {
   const app = initializeApp(config);
+  if (!emulate && env.VITE_APP_CHECK_SITE_KEY)
+    initializeAppCheck(app, {
+      provider: new ReCaptchaV3Provider(env.VITE_APP_CHECK_SITE_KEY),
+      isTokenAutoRefreshEnabled: true,
+    });
   const auth = getAuth(app),
     db = getFirestore(app);
   if (emulate) {

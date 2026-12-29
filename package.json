@@ -6,6 +6,8 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "test": "vitest run src",
+    "test:rules": "node tests/rules.mjs",
+    "emulators": "firebase emulators:start --only auth,firestore --project demo-tictactoe",
     "preview": "vite preview"
   },
   "dependencies": {
