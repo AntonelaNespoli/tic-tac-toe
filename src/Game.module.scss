@@ -1,0 +1,259 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background:
+    radial-gradient(ellipse at top, #102955, transparent 65%), #001439;
+  color: white;
+  font:
+    600 15px "Plus Jakarta Sans",
+    system-ui;
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+}
+.game {
+  width: min(92vw, 390px);
+  padding: 24px 0;
+  text-align: center;
+}
+h1 {
+  letter-spacing: -2px;
+  font-size: 32px;
+  margin: 0 0 22px;
+}
+b {
+  color: #ff9f25;
+}
+i {
+  color: #9caaff;
+  font-style: normal;
+}
+nav,
+header,
+footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+nav {
+  background: #071735;
+  border: 1px solid #31456b;
+  border-radius: 15px;
+  padding: 4px;
+}
+button,
+input {
+  font: inherit;
+  color: white;
+  background: #5564af;
+  border: none;
+  border-radius: 11px;
+  padding: 12px;
+  cursor: pointer;
+  transition: 0.16s;
+}
+button:hover:enabled {
+  filter: brightness(1.18);
+}
+button:active:enabled {
+  transform: scale(0.95);
+}
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid #ffb855;
+  outline-offset: 2px;
+}
+nav button {
+  flex: 1;
+  background: none;
+  font-size: 14px;
+  color: #bac9e3;
+  padding: 12px 0;
+}
+nav .active {
+  background: #5564af;
+  color: white;
+}
+header {
+  margin: 16px 0 10px;
+  background: #262262;
+  padding: 5px 6px 5px 16px;
+  border-radius: 12px;
+  min-height: 52px;
+}
+header button {
+  background: #ffffff14;
+  font-size: 13px;
+}
+section {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.cell {
+  aspect-ratio: 1;
+  background: #b0bcca;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  box-shadow: inset 0 -4px #0002;
+}
+.cell:disabled {
+  cursor: default;
+}
+.cell:enabled:hover {
+  background: #cbd9eb;
+}
+.cell.X,
+.cell.O {
+  background: #102952;
+  box-shadow: none;
+}
+.cell span {
+  width: 63%;
+  height: 63%;
+  animation: pop 0.25s ease-out;
+}
+.X span {
+  background: #f7951d;
+  clip-path: polygon(
+    19% 0,
+    50% 31%,
+    81% 0,
+    100% 19%,
+    69% 50%,
+    100% 81%,
+    81% 100%,
+    50% 69%,
+    19% 100%,
+    0 81%,
+    31% 50%,
+    0 19%
+  );
+}
+.O span {
+  background: radial-gradient(
+    circle,
+    transparent 36%,
+    #899bff 37% 70%,
+    transparent 71%
+  );
+}
+.cell.win {
+  box-shadow: inset 0 0 0 3px #fff;
+  background: #223e70;
+  animation: pop 0.35s;
+}
+footer {
+  margin-top: 14px;
+  border-radius: 12px;
+  overflow: hidden;
+}
+footer div {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #5564af;
+  padding: 12px 16px;
+}
+footer div:first-child,
+.primary {
+  background: #f7951d;
+  color: #091c3e;
+}
+strong {
+  font-size: 22px;
+}
+p,
+small {
+  color: #b7c7e3;
+  line-height: 1.55;
+}
+small {
+  display: block;
+  margin-top: 16px;
+  font-weight: 500;
+}
+.panel,
+dialog {
+  background: #10264b;
+  border: 1px solid #304c79;
+  border-radius: 20px;
+  padding: 24px;
+  margin-top: 18px;
+  color: white;
+}
+.panel button,
+input {
+  width: 100%;
+  margin: 6px 0;
+}
+input {
+  background: #001439;
+  border: 1px solid #557199;
+  text-align: center;
+  letter-spacing: 2px;
+  cursor: text;
+}
+dialog {
+  margin: auto;
+  width: min(90vw, 360px);
+  text-align: center;
+}
+dialog::backdrop {
+  background: #000a;
+}
+h2 {
+  letter-spacing: -0.7px;
+}
+.logo {
+  font-size: 46px;
+  letter-spacing: -5px;
+}
+hr {
+  border: 0;
+  border-top: 1px solid #36517b;
+  margin: 24px 0;
+}
+.error {
+  color: #ffc382;
+}
+@keyframes pop {
+  from {
+    transform: scale(0.8);
+    opacity: 0.5;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.cell {
+  min-width: 0;
+  &:focus-visible {
+    outline-offset: 2px;
+  }
+}
+header button {
+  min-height: 44px;
+}
+nav button:disabled {
+  cursor: default;
+}
+@media (max-width: 360px) {
+  nav button {
+    font-size: 12px;
+  }
+  footer div {
+    padding: 10px 6px;
+  }
+  .panel {
+    padding: 12px;
+  }
+}
