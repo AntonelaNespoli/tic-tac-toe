@@ -36,7 +36,38 @@ En una terminal ejecutá `npm run emulators`. Esperá a que estén listos Auth e
 
 Usá un proyecto dedicado, sin facturación vinculada. Habilitá Anonymous en Authentication y creá Firestore en modo producción. Antes de habilitar partidas remotas, verificá y aplicá las reglas de firestore.rules en el proyecto correcto. Sin reglas configuradas, mantené los accesos cerrados.
 
-Copiá .env.example como .env.local y completá VITE_PROJECT_ID, VITE_API_KEY y VITE_APP_ID con la configuración web del proyecto. Dejá VITE_EMULATORS en false. Las variables VITE_ son visibles en el navegador. Nunca uses claves privadas o cuentas de servicio. Para activar App Check con reCAPTCHA v3, registrá el dominio, completá VITE_APP_CHECK_SITE_KEY con la clave pública y comprobá las métricas antes de exigir tokens en Firestore. Confirmá disponibilidad y cuotas sin facturación.
+Copiá .env.example como .env.local y completá VITE_PROJECT_ID, VITE_API_KEY y VITE_APP_ID con la configuración web del proyecto. Dejá VITE_EMULATORS en false. Las variables VITE_ son visibles en el navegador. Nunca uses claves privadas o cuentas de servicio.
+
+#### App Check con Fraud Defense (reCAPTCHA Enterprise)
+
+1. En Google Cloud, seleccioná el mismo proyecto de Firebase y creá una clave web basada en puntuación. Autorizá el dominio de publicación sin protocolo ni ruta. Mantené la validación de dominios activa y reservá la clave de producción para ese entorno.
+2. En Firebase → App Check → Apps, elegí tu app web y abrí **Fraud Defense**. Pegá la clave pública de sitio en **Clave de sitio de reCAPTCHA Enterprise**, dejá el TTL en una hora y guardá.
+3. Asigná la misma clave pública a `VITE_APP_CHECK_SITE_KEY` antes de compilar. Reiniciá Vite o volvé a generar el build después de cambiarla. El cliente usa `ReCaptchaEnterpriseProvider` con renovación automática de tokens.
+4. Probá una partida desde el dominio autorizado. En App Check → APIs, comprobá que Cloud Firestore reciba solicitudes verificadas antes de exigir tokens.
+
+Si la variable queda vacía, la aplicación omite App Check. Una vez que Firestore exija tokens, rechazará esas solicitudes. Para desarrollo local usá los emuladores, que omiten App Check incluso si la clave está configurada.
+
+Consultá la [guía de Firebase](https://firebase.google.com/docs/app-check/web/recaptcha-enterprise-provider) y las [cuotas sin facturación](https://docs.cloud.google.com/recaptcha/docs/billing-information).
+
+#### Probar App Check en localhost con Firebase Cloud
+
+Este modo usa datos y cuota reales. Conservá las tres variables de configuración web en `.env.local`, completá `VITE_APP_CHECK_SITE_KEY` con la clave **pública** registrada en App Check y configurá estas dos opciones en el mismo archivo.
+
+```dotenv
+VITE_EMULATORS=false
+VITE_APP_CHECK_DEBUG=true
+```
+
+1. Reiniciá Vite con `npm run dev -- --port 5173 --strictPort` y abrí `http://localhost:5173`. Si la API key tiene restricciones web, permití ese origen en la clave de desarrollo. Mantené localhost fuera de los dominios de reCAPTCHA de producción.
+2. Abrí la consola del navegador con F12, elegí **En línea** y creá una partida. Buscá el mensaje de depuración de App Check. El primer intento puede fallar hasta que registres el token.
+3. En Firebase → App Check → Apps → menú ⋮ de la app web → Administrar tokens de depuración, agregá el token que generó ese navegador. Guardá y recargá el juego.
+4. Repetí el registro en un segundo perfil de navegador para el invitado. Probá la partida y revisá las solicitudes verificadas de Firestore en App Check → APIs. Esta prueba valida el flujo de depuración. Verificá también el dominio publicado antes de exigir App Check.
+
+El token es privado. Nunca lo pongas en variables de Vite, archivos, capturas o mensajes. Revocalo en Firebase si se filtra o al terminar las pruebas. Para salir del modo de depuración, cambiá `VITE_APP_CHECK_DEBUG` a `false` y reiniciá Vite.
+
+La opción solo se activa con el servidor de desarrollo en localhost, 127.0.0.1 o [::1]. Los emuladores omiten App Check y la compilación de producción usa el proveedor Enterprise cuando se configura la clave de sitio.
+
+#### Seguridad y consumo
 
 Las reglas restringen lecturas a participantes y deniegan listados. La entrada por código se realiza sin leer el documento previamente. Las transacciones comprueban el estado esperado y las reglas validan cada transición, incluidas las nueve casillas. Una sesión anónima puede crear partidas. App Check reduce abuso, pero no garantiza que solo el cliente oficial envíe solicitudes. Supervisá cuotas y documentos huérfanos. El vencimiento corta el acceso y la aplicación intenta borrar la partida al salir. No hay borrado programado en Spark. Los documentos abandonados pueden requerir limpieza manual.
 
