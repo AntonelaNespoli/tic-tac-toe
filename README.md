@@ -1,6 +1,6 @@
 # Tic Tac Toe
 
-Tres modos de juego con React, TypeScript, Vite y Sass Modules. El motor es independiente de Firebase. La computadora usa Minimax en su variante Negamax y prefiere el camino más corto a la victoria.
+Tres modos de juego con React, TypeScript, Vite y Sass Modules. El motor es independiente de Firebase. El título de la pestaña indica el turno, el resultado y las invitaciones online. Las animaciones respetan la preferencia de movimiento reducido.
 
 ## Inicio rápido
 
@@ -11,7 +11,17 @@ npm ci
 npm run dev
 ```
 
-Abrí la dirección que imprime Vite. Computadora y Local funcionan sin configurar servicios. X empieza cada ronda. Reiniciar conserva el marcador y cambiar de modo lo reinicia.
+Abrí la dirección que imprime Vite. Computadora y Local funcionan sin configurar servicios. X abre las rondas impares y O las pares en los tres modos. Reiniciar repite la ronda actual. Otra ronda conserva los puntos y alterna el inicio.
+
+## Computadora y Local
+
+Cada dificultad y el modo Local guardan por separado el tablero, la ronda y los puntos en `sessionStorage`. Podés cambiar de modalidad y recargar la misma pestaña sin perder el progreso. Borrar marcador pide confirmación y conserva el tablero. Al cerrar la pestaña termina esa sesión.
+
+Todas las dificultades aprovechan una victoria inmediata.
+
+- **Fácil** elige al azar entre las demás jugadas si no puede ganar.
+- **Normal** es el nivel inicial. Bloquea las amenazas inmediatas y puede caer en una doble amenaza.
+- **Difícil** usa Minimax con profundidad y elige al azar entre las mejores jugadas equivalentes.
 
 ## Dos jugadores en línea
 
@@ -19,8 +29,9 @@ Elegí una de las configuraciones siguientes. Reiniciá Vite después de cambiar
 
 1. En el primer perfil elegí **En línea → Crear partida** y copiá el código.
 2. En el otro perfil pegalo y elegí **Unirme a la partida**. Solo quien tenga el código y llegue primero puede ocupar O. La invitación vence a los 10 minutos.
-3. Jugá por turnos. Los cambios confirmados se sincronizan mediante una escucha de Firestore. Cuando ambos aceptan la revancha empieza la siguiente ronda.
-4. **Salir** cierra para ambos. Recargar la misma pestaña intenta recuperar la sesión, aunque puede perderse el marcador. El plazo total es de una hora desde la creación, incluidas revanchas.
+3. Jugá por turnos. La ficha aparece atenuada hasta la confirmación de Firestore. Si la escritura falla, la ficha se retira y podés volver a intentar. El marcador solo cambia con un resultado confirmado.
+4. Al terminar, elegí **¿Jugamos otra?**. Tu rival puede aceptar o rechazar con **Ahora no** o Escape. Si ambos invitan al mismo tiempo, comienza una sola ronda. Las fichas de cada participante se conservan.
+5. **Salir** pide confirmación y avisa al rival una vez que Firestore registra el abandono. Perder la conexión o cerrar la pestaña no implica abandonar. Recargar la misma pestaña intenta recuperar la sesión, aunque puede perderse el marcador. El plazo total es de una hora desde la creación, incluidas revanchas.
 
 ### Pruebas aisladas con emuladores
 
@@ -33,6 +44,10 @@ VITE_EMULATORS=true
 En una terminal ejecutá `npm run emulators`. Esperá a que estén listos Auth en 127.0.0.1:19299 y Firestore en 127.0.0.1:18282. En otra terminal ejecutá `npm run dev`. Este modo solo se activa durante desarrollo y usa el proyecto ficticio demo-tictactoe.
 
 ### Firebase Cloud en Spark
+
+**Compatibilidad de reglas.** Esta versión necesita el archivo `firestore.rules` de la misma revisión. Las reglas anteriores con `replayX` y `replayO` rechazan las nuevas partidas. Terminá las sesiones anteriores y probá las reglas en el emulador antes de actualizar el cliente y las reglas en Cloud. Creá partidas nuevas después del cambio.
+
+El documento en `games` identifica al solicitante con `invitedBy`, al jugador que rechazó con `declinedBy` y al que salió con `closedBy`. Tras el cierre no se admiten más jugadas. El rival intenta limpiar el documento al recibir el aviso. Si no vuelve, puede quedar un documento vencido.
 
 Usá un proyecto dedicado, sin facturación vinculada. Habilitá Anonymous en Authentication y creá Firestore en modo producción. Antes de habilitar partidas remotas, verificá y aplicá las reglas de firestore.rules en el proyecto correcto. Sin reglas configuradas, mantené los accesos cerrados.
 
@@ -69,7 +84,7 @@ La opción solo se activa con el servidor de desarrollo en localhost, 127.0.0.1 
 
 #### Seguridad y consumo
 
-Las reglas restringen lecturas a participantes y deniegan listados. La entrada por código se realiza sin leer el documento previamente. Las transacciones comprueban el estado esperado y las reglas validan cada transición, incluidas las nueve casillas. Una sesión anónima puede crear partidas. App Check reduce abuso, pero no garantiza que solo el cliente oficial envíe solicitudes. Supervisá cuotas y documentos huérfanos. El vencimiento corta el acceso y la aplicación intenta borrar la partida al salir. No hay borrado programado en Spark. Los documentos abandonados pueden requerir limpieza manual.
+Las reglas restringen lecturas a participantes y deniegan listados. La entrada por código se realiza sin leer el documento previamente. Las transacciones comprueban el estado esperado y las reglas validan cada transición, incluidas las nueve casillas. Una sesión anónima puede crear partidas. App Check reduce abuso, pero no garantiza que solo el cliente oficial envíe solicitudes. Supervisá cuotas y documentos huérfanos. El vencimiento corta el acceso y la aplicación intenta limpiar los documentos al confirmar el cierre o vencer el plazo. No hay borrado programado en Spark. Los documentos abandonados pueden requerir limpieza manual.
 
 ## Verificación
 
