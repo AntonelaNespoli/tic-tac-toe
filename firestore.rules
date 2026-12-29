@@ -1,20 +1,60 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function enabled() {
+      let path = /databases/$(database)/documents/config/online;
+      return !exists(path) || get(path).data.enabled == true;
+    }
+    match /config/online { allow get: if true; }
+    function live(g) {
+      return request.time < g.createdAt + duration.value(g.oUid == null ? 10 : 120, 'm')
+        && request.time < g.updatedAt + duration.value(30, 'm');
+    }
+    function gamePath(id) {
+      return /databases/$(database)/documents/games/$(id);
+    }
+    function available(id) {
+      let path = gamePath(id);
+      return !exists(path) || get(path).data.closedBy != null || !live(get(path).data);
+    }
+    // Both writes must describe the same new membership.
+    match /players/{uid} {
+      function owner() { return request.auth != null && request.auth.uid == uid; }
+      function entering(id) {
+        let path = gamePath(id);
+        let next = getAfter(path).data;
+        return (!exists(path) && next.xUid == uid)
+          || (exists(path) && get(path).data.oUid == null && next.oUid == uid);
+      }
+      function validSlot(n) {
+        return n.keys().hasOnly(['game','at','history']) && n.at == request.time
+          && n.game.matches('[A-Za-z0-9_-]{22}') && entering(n.game);
+      }
+      function rotate(old,n) {
+        let times = old.history.concat([old.at]);
+        return available(old.game) && (times.size() < 5
+          ? n.history == times
+          : request.time >= times[0] + duration.value(10,'m') && n.history == times[1:5]);
+      }
+      allow get: if owner();
+      allow create: if owner() && enabled() && validSlot(request.resource.data) && request.resource.data.history == [];
+      allow update: if owner() && enabled() && validSlot(request.resource.data) && rotate(resource.data,request.resource.data);
+    }
     match /games/{id} {
+      function claimed() {
+        let slot = getAfter(/databases/$(database)/documents/players/$(request.auth.uid)).data;
+        return slot.game == id && slot.at == request.time;
+      }
       function member(g) {
         return request.auth != null && request.auth.uid in [g.xUid, g.oUid];
-      }
-      function live(g) {
-        return request.time < g.createdAt + duration.value(g.oUid == null ? 10 : 60, 'm');
       }
       function reset(g) {
         return g.board == [0,0,0,0,0,0,0,0,0] && g.invitedBy == null && g.declinedBy == null;
       }
       function initial(g) {
-        return g.keys().hasOnly(['board','createdAt','xUid','oUid','round','invitedBy','declinedBy','closedBy'])
+        return g.keys().hasOnly(['board','createdAt','updatedAt','xMove','oMove','inviteAt','xUid','oUid','round','invitedBy','declinedBy','closedBy'])
           && g.xUid == request.auth.uid && g.oUid == null
-          && g.createdAt == request.time && g.round == 1 && g.closedBy == null && reset(g);
+          && g.xMove == null && g.oMove == null && g.inviteAt == null && g.updatedAt == request.time && g.createdAt == request.time && g.round == 1 && g.closedBy == null && reset(g);
       }
       function line(a,b,c) {
         return a != 0 && a == b && b == c;
@@ -41,7 +81,8 @@ service cloud.firestore {
       function rematch(g,n,keys) {
         let uid = request.auth.uid;
         return finished(g.board) && (
-          (g.invitedBy == null && keys.hasOnly(['invitedBy','declinedBy'])
+          (g.invitedBy == null && keys.hasOnly(['invitedBy','declinedBy','inviteAt'])
+            && n.inviteAt == request.time && (g.inviteAt == null || request.time >= g.inviteAt + duration.value(3,'s'))
             && n.invitedBy == uid && n.declinedBy == null)
           || (g.invitedBy != null && g.invitedBy != uid && (
             (keys.hasOnly(['invitedBy','declinedBy']) && n.invitedBy == null && n.declinedBy == uid)
@@ -51,19 +92,22 @@ service cloud.firestore {
         );
       }
       function change(g,n) {
-        let keys = n.diff(g).affectedKeys();
-        return g.closedBy == null && (g.oUid == null
-          ? (keys.hasOnly(['oUid']) && request.auth.uid != g.xUid && n.oUid == request.auth.uid)
+        let keys = n.diff(g).affectedKeys().difference(['updatedAt'].toSet());
+        let field = request.auth.uid == g.xUid ? 'xMove' : 'oMove';
+        return n.updatedAt == request.time && g.closedBy == null && (g.oUid == null
+          ? (claimed() && keys.hasOnly(['oUid']) && request.auth.uid != g.xUid && n.oUid == request.auth.uid)
           : (member(g) && (
             (keys.hasOnly(['closedBy']) && n.closedBy == request.auth.uid)
-            || (keys.hasOnly(['board']) ? play(g,n.board) : rematch(g,n,keys))
+            || (keys.hasOnly(['board',field])
+              ? n[field] == request.time && (g[field] == null || request.time >= g[field] + duration.value(500,'ms')) && play(g,n.board)
+              : rematch(g,n,keys))
           )));
       }
-      allow create: if request.auth != null && id.matches('[A-Za-z0-9_-]{22}') && initial(request.resource.data);
-      allow get: if member(resource.data) && live(resource.data);
-      allow update: if request.auth != null && live(resource.data) && change(resource.data,request.resource.data);
+      allow create: if request.auth != null && id.matches('[A-Za-z0-9_-]{22}') && enabled() && claimed() && initial(request.resource.data);
+      allow get: if enabled() && member(resource.data) && live(resource.data);
+      allow update: if request.auth != null && enabled() && live(resource.data) && change(resource.data,request.resource.data);
       // Keep a confirmed departure readable until the peer acknowledges it.
-      allow delete: if member(resource.data) && (
+      allow delete: if enabled() && member(resource.data) && (
         !live(resource.data) || resource.data.oUid == null
         || (resource.data.closedBy != null && resource.data.closedBy != request.auth.uid)
       );

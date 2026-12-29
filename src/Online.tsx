@@ -314,7 +314,10 @@ function Connected({
   );
 }
 function deadline(game: Game) {
-  return game.createdAt.toMillis() + (game.oUid ? 60 : 10) * 60000;
+  return Math.min(
+    game.createdAt.toMillis() + (game.oUid ? 120 : 10) * 60000,
+    game.updatedAt.toMillis() + 1800000,
+  );
 }
 function expiry(game: Game) {
   return game.oUid
