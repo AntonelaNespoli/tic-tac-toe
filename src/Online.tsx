@@ -137,6 +137,7 @@ function Connected({
     const stop = room.watch(
       (g) => {
         if (g.closedBy) {
+          stop();
           if (g.closedBy !== room.uid) void room.cleanup().catch(() => {});
           close(g.closedBy === room.uid ? "" : "Tu rival abandonó la partida");
           return;
