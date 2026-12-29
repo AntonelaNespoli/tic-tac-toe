@@ -1,0 +1,72 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /games/{id} {
+      function member(g) {
+        return request.auth != null && request.auth.uid in [g.xUid, g.oUid];
+      }
+      function live(g) {
+        return request.time < g.createdAt + duration.value(g.oUid == null ? 10 : 60, 'm');
+      }
+      function reset(g) {
+        return g.board == [0,0,0,0,0,0,0,0,0] && g.invitedBy == null && g.declinedBy == null;
+      }
+      function initial(g) {
+        return g.keys().hasOnly(['board','createdAt','xUid','oUid','round','invitedBy','declinedBy','closedBy'])
+          && g.xUid == request.auth.uid && g.oUid == null
+          && g.createdAt == request.time && g.round == 1 && g.closedBy == null && reset(g);
+      }
+      function line(a,b,c) {
+        return a != 0 && a == b && b == c;
+      }
+      function finished(b) {
+        return !(0 in b)
+          || line(b[0],b[1],b[2]) || line(b[3],b[4],b[5]) || line(b[6],b[7],b[8])
+          || line(b[0],b[3],b[6]) || line(b[1],b[4],b[7]) || line(b[2],b[5],b[8])
+          || line(b[0],b[4],b[8]) || line(b[2],b[4],b[6]);
+      }
+      // Any illegal replacement contributes more than the allowed total.
+      function delta(old, value, mark) {
+        return value == old ? 0 : (old == 0 && value == mark ? 1 : 2);
+      }
+      function play(g,b) {
+        let a = g.board;
+        let m = (a.removeAll([0]).size() + g.round - 1) % 2 == 0 ? 1 : 2;
+        return request.auth.uid == (m == 1 ? g.xUid : g.oUid)
+          && b is list && b.size() == 9 && !finished(a)
+          && delta(a[0],b[0],m) + delta(a[1],b[1],m) + delta(a[2],b[2],m)
+           + delta(a[3],b[3],m) + delta(a[4],b[4],m) + delta(a[5],b[5],m)
+           + delta(a[6],b[6],m) + delta(a[7],b[7],m) + delta(a[8],b[8],m) == 1;
+      }
+      function rematch(g,n,keys) {
+        let uid = request.auth.uid;
+        return finished(g.board) && (
+          (g.invitedBy == null && keys.hasOnly(['invitedBy','declinedBy'])
+            && n.invitedBy == uid && n.declinedBy == null)
+          || (g.invitedBy != null && g.invitedBy != uid && (
+            (keys.hasOnly(['invitedBy','declinedBy']) && n.invitedBy == null && n.declinedBy == uid)
+            || (keys.hasOnly(['round','board','invitedBy','declinedBy'])
+              && n.round == g.round + 1 && reset(n))
+          ))
+        );
+      }
+      function change(g,n) {
+        let keys = n.diff(g).affectedKeys();
+        return g.closedBy == null && (g.oUid == null
+          ? (keys.hasOnly(['oUid']) && request.auth.uid != g.xUid && n.oUid == request.auth.uid)
+          : (member(g) && (
+            (keys.hasOnly(['closedBy']) && n.closedBy == request.auth.uid)
+            || (keys.hasOnly(['board']) ? play(g,n.board) : rematch(g,n,keys))
+          )));
+      }
+      allow create: if request.auth != null && id.matches('[A-Za-z0-9_-]{22}') && initial(request.resource.data);
+      allow get: if member(resource.data) && live(resource.data);
+      allow update: if request.auth != null && live(resource.data) && change(resource.data,request.resource.data);
+      // Keep a confirmed departure readable until the peer acknowledges it.
+      allow delete: if member(resource.data) && (
+        !live(resource.data) || resource.data.oUid == null
+        || (resource.data.closedBy != null && resource.data.closedBy != request.auth.uid)
+      );
+    }
+  }
+}

@@ -1,40 +1,112 @@
-# Tic-Tac-Toe Game
+# Tic Tac Toe · Tatetí
 
-This is a simple Tic-Tac-Toe that started with the [Create React App](https://github.com/facebook/create-react-app). It has two game modes: against the machine or multiplayer.
+Jugá contra la computadora, compartí el tablero con otra persona o invitá a un rival con un código privado. La interfaz está hecha con React, TypeScript y Sass Modules. Vite carga Firebase al abrir el modo en línea.
 
-In the upper left you have a `restart button`, to restart the game when it is finished or whenever you want. On the same line on the right you have a `toggle` to activate multiplayer mode, when you change the mode the game restarts. Below the board you have the `score board`, the orange one is for the crosses and the light blue one is for the noughts.
-### You can try it [here!](https://antonelanespoli.github.io/tic-tac-toe/)
----
-![game image](./src/assets/images/tic-tac-toe.png)
----
-## Available Scripts
+| Quiero probar | Qué necesito |
+| --- | --- |
+| Computadora o Local | Node.js y npm |
+| Una partida privada sin servicios externos | [Emuladores de Firebase](#pruebas-aisladas-con-emuladores), Java 21 y Firebase CLI |
+| Una partida entre dispositivos | [Firebase Cloud](#firebase-cloud-en-spark) con autenticación anónima y Firestore |
 
-In the project directory, you can run:
+## Inicio rápido
 
-### `npm start`
+Usá Node.js 22.12 o posterior de la serie 22 y npm. Si ya tenés el repositorio, ejecutá los últimos dos comandos desde la raíz.
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+```sh
+git clone https://github.com/AntonelaNespoli/tic-tac-toe.git
+cd tic-tac-toe
+npm ci
+npm run dev
+```
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+Abrí la dirección que imprime Vite, normalmente http://localhost:5173. Computadora y Local funcionan sin configurar servicios. X abre las rondas impares y O las pares en los tres modos. Reiniciar repite la ronda actual. Otra ronda conserva los puntos y alterna el inicio.
 
-### `npm run build`
+## Computadora y Local
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+Cada dificultad y el modo Local guardan por separado el tablero, la ronda y los puntos en `sessionStorage`. Podés cambiar de modalidad y recargar la misma pestaña sin perder el progreso. Borrar marcador pide confirmación y conserva el tablero. Al cerrar la pestaña termina esa sesión.
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+Todas las dificultades aprovechan una victoria inmediata.
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+- **Fácil** elige al azar entre las demás jugadas si no puede ganar.
+- **Normal** es el nivel inicial. Bloquea las amenazas inmediatas y puede caer en una doble amenaza.
+- **Difícil** usa Minimax con profundidad y elige al azar entre las mejores jugadas equivalentes.
 
-### `npm run eject`
+El tablero destaca las tres fichas ganadoras. Las animaciones respetan la preferencia de movimiento reducido del dispositivo.
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+## Dos jugadores en línea
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+El título de la pestaña indica de quién es el turno, el resultado y las invitaciones de revancha.
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
+Elegí una de las configuraciones siguientes. Reiniciá Vite después de cambiar el entorno. Para probar en una sola PC usá una ventana normal y otra privada, o dos perfiles diferentes. Dos pestañas del mismo perfil pueden compartir identidad.
 
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
+1. En el primer perfil elegí **En línea → Crear partida** y copiá el código.
+2. En el otro perfil pegalo y elegí **Unirme a la partida**. Solo quien tenga el código y llegue primero puede ocupar O. La invitación vence a los 10 minutos.
+3. Jugá por turnos. La ficha aparece atenuada hasta la confirmación de Firestore. Si la escritura falla, la ficha se retira y podés volver a intentar. El marcador solo cambia con un resultado confirmado.
+4. Al terminar, elegí **¿Jugamos otra?**. Tu rival puede aceptar o rechazar con **Ahora no** o Escape. Si ambos invitan al mismo tiempo, comienza una sola ronda. Las fichas de cada participante se conservan.
+5. **Salir** pide confirmación y avisa al rival una vez que Firestore registra el abandono. Perder la conexión o cerrar la pestaña no implica abandonar. Recargar la misma pestaña intenta recuperar la sesión, aunque puede perderse el marcador. El plazo total es de una hora desde la creación, incluidas revanchas.
+
+### Pruebas aisladas con emuladores
+
+Requiere Java 21 y Firebase CLI instalada (comando firebase). La primera ejecución descarga los emuladores. En .env.local escribí únicamente
+
+```dotenv
+VITE_EMULATORS=true
+```
+
+En una terminal ejecutá `npm run emulators`. Esperá a que estén listos Auth en 127.0.0.1:19299 y Firestore en 127.0.0.1:18282. En otra terminal ejecutá `npm run dev`. Este modo solo se activa durante desarrollo y usa el proyecto ficticio demo-tictactoe.
+
+### Firebase Cloud en Spark
+
+**Compatibilidad de reglas.** Esta versión necesita el archivo `firestore.rules` de la misma revisión. Las reglas anteriores con `replayX` y `replayO` rechazan las nuevas partidas. Terminá las sesiones anteriores y probá las reglas en el emulador antes de actualizar el cliente y las reglas en Cloud. Creá partidas nuevas después del cambio.
+
+El documento en `games` identifica al solicitante con `invitedBy`, al jugador que rechazó con `declinedBy` y al que salió con `closedBy`. Tras el cierre no se admiten más jugadas. El rival intenta limpiar el documento al recibir el aviso. Si no vuelve, puede quedar un documento vencido.
+
+Usá un proyecto dedicado, sin facturación vinculada. Habilitá Anonymous en Authentication y creá Firestore en modo producción. Antes de habilitar partidas remotas, verificá y aplicá las reglas de firestore.rules en el proyecto correcto. Sin reglas configuradas, mantené los accesos cerrados.
+
+Copiá .env.example como .env.local y completá VITE_PROJECT_ID, VITE_API_KEY y VITE_APP_ID con la configuración web del proyecto. Dejá VITE_EMULATORS en false. Las variables VITE_ son visibles en el navegador. Nunca uses claves privadas o cuentas de servicio.
+
+#### App Check con Fraud Defense (reCAPTCHA Enterprise)
+
+1. En Google Cloud, seleccioná el mismo proyecto de Firebase y creá una clave web basada en puntuación. Autorizá el dominio de publicación sin protocolo ni ruta. Mantené la validación de dominios activa y reservá la clave de producción para ese entorno.
+2. En Firebase → App Check → Apps, elegí tu app web y abrí **Fraud Defense**. Pegá la clave pública de sitio en **Clave de sitio de reCAPTCHA Enterprise**, dejá el TTL en una hora y guardá.
+3. Asigná la misma clave pública a `VITE_APP_CHECK_SITE_KEY` antes de compilar. Reiniciá Vite o volvé a generar el build después de cambiarla. El cliente usa `ReCaptchaEnterpriseProvider` con renovación automática de tokens.
+4. Probá una partida desde el dominio autorizado. En App Check → APIs, comprobá que Cloud Firestore reciba solicitudes verificadas antes de exigir tokens.
+
+Si la variable queda vacía, la aplicación omite App Check. Una vez que Firestore exija tokens, rechazará esas solicitudes. Para desarrollo local usá los emuladores, que omiten App Check incluso si la clave está configurada.
+
+Consultá la [guía de Firebase](https://firebase.google.com/docs/app-check/web/recaptcha-enterprise-provider) y las [cuotas sin facturación](https://docs.cloud.google.com/recaptcha/docs/billing-information).
+
+#### Probar App Check en localhost con Firebase Cloud
+
+Este modo usa datos y cuota reales. Conservá las tres variables de configuración web en `.env.local`, completá `VITE_APP_CHECK_SITE_KEY` con la clave **pública** registrada en App Check y configurá estas dos opciones en el mismo archivo.
+
+```dotenv
+VITE_EMULATORS=false
+VITE_APP_CHECK_DEBUG=true
+```
+
+1. Reiniciá Vite con `npm run dev -- --port 5173 --strictPort` y abrí `http://localhost:5173`. Si la API key tiene restricciones web, permití ese origen en la clave de desarrollo. Mantené localhost fuera de los dominios de reCAPTCHA de producción.
+2. Abrí la consola del navegador con F12, elegí **En línea** y creá una partida. Buscá el mensaje de depuración de App Check. El primer intento puede fallar hasta que registres el token.
+3. En Firebase → App Check → Apps → menú ⋮ de la app web → Administrar tokens de depuración, agregá el token que generó ese navegador. Guardá y recargá el juego.
+4. Repetí el registro en un segundo perfil de navegador para el invitado. Probá la partida y revisá las solicitudes verificadas de Firestore en App Check → APIs. Esta prueba valida el flujo de depuración. Verificá también el dominio publicado antes de exigir App Check.
+
+El token es privado. Nunca lo pongas en variables de Vite, archivos, capturas o mensajes. Revocalo en Firebase si se filtra o al terminar las pruebas. Para salir del modo de depuración, cambiá `VITE_APP_CHECK_DEBUG` a `false` y reiniciá Vite.
+
+La opción solo se activa con el servidor de desarrollo en localhost, 127.0.0.1 o [::1]. Los emuladores omiten App Check y la compilación de producción usa el proveedor Enterprise cuando se configura la clave de sitio.
+
+#### Seguridad y consumo
+
+Las reglas restringen lecturas a participantes y deniegan listados. La entrada por código se realiza sin leer el documento previamente. Las transacciones comprueban el estado esperado y las reglas validan cada transición, incluidas las nueve casillas. Una sesión anónima puede crear partidas. App Check reduce abuso, pero no garantiza que solo el cliente oficial envíe solicitudes. Supervisá cuotas y documentos huérfanos. El vencimiento corta el acceso y la aplicación intenta limpiar los documentos al confirmar el cierre o vencer el plazo. No hay borrado programado en Spark. Los documentos abandonados pueden requerir limpieza manual.
+
+## Cómo se sincroniza una jugada
+
+1. [El motor](src/game.ts) calcula el turno según la ronda y las casillas ocupadas. La lógica de victoria y empate es compartida por los tres modos.
+2. [La vista online](src/Online.tsx) muestra la ficha de inmediato y bloquea el siguiente toque hasta recibir confirmación.
+3. [La transacción](src/room.ts) comprueba que la ronda y el tablero sigan vigentes. Las [reglas de Firestore](firestore.rules) validan al jugador, la casilla y el cambio permitido.
+4. Una escucha de Firestore actualiza ambos tableros sin recargar. Si la escritura falla, se retira la ficha provisional.
+
+## Verificación
+
+- `npm test` ejecuta las pruebas del motor, incluidas todas las secuencias de X frente a la estrategia de la computadora.
+- `npm run test:rules` requiere el emulador Firestore anterior. Comprueba permisos, concurrencia, turnos, revancha y vencimiento en un proyecto de prueba.
+- `npm run build` valida TypeScript y genera dist. `npm run preview` sirve esa compilación sin emuladores.

@@ -1,0 +1,176 @@
+import {
+  initializeAppCheck,
+  ReCaptchaEnterpriseProvider,
+} from "firebase/app-check";
+import { initializeApp } from "firebase/app";
+import { connectAuthEmulator, getAuth, signInAnonymously } from "firebase/auth";
+import {
+  connectFirestoreEmulator,
+  deleteDoc,
+  doc,
+  getFirestore,
+  onSnapshot,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  type Timestamp,
+} from "firebase/firestore";
+import { empty, inspect, move, type Board } from "./game";
+const env = import.meta.env;
+const emulate = env.DEV && env.VITE_EMULATORS === "true";
+const config = emulate
+  ? {
+      projectId: "demo-tictactoe",
+      apiKey: "demo-tictactoe",
+      appId: "demo-tictactoe",
+    }
+  : {
+      projectId: env.VITE_PROJECT_ID,
+      apiKey: env.VITE_API_KEY,
+      appId: env.VITE_APP_ID,
+    };
+export const configured = !!(config.projectId && config.apiKey && config.appId);
+function setup() {
+  const app = initializeApp(config);
+  if (!emulate && env.VITE_APP_CHECK_SITE_KEY) {
+    if (
+      import.meta.env.DEV &&
+      import.meta.env.VITE_APP_CHECK_DEBUG === "true" &&
+      ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)
+    ) {
+      Object.assign(self, { FIREBASE_APPCHECK_DEBUG_TOKEN: true });
+    }
+    initializeAppCheck(app, {
+      provider: new ReCaptchaEnterpriseProvider(env.VITE_APP_CHECK_SITE_KEY),
+      isTokenAutoRefreshEnabled: true,
+    });
+  }
+  const auth = getAuth(app),
+    db = getFirestore(app);
+  if (emulate) {
+    connectAuthEmulator(auth, "http://127.0.0.1:19299", {
+      disableWarnings: true,
+    });
+    connectFirestoreEmulator(db, "127.0.0.1", 18282);
+  }
+  return { auth, db };
+}
+let client: ReturnType<typeof setup>;
+export type Game = {
+  board: Board;
+  xUid: string;
+  oUid: string | null;
+  round: number;
+  invitedBy: string | null;
+  declinedBy: string | null;
+  closedBy: string | null;
+  createdAt: Timestamp;
+};
+const reset = () => ({ board: empty(), invitedBy: null, declinedBy: null });
+export function invitation() {
+  return btoa(
+    String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))),
+  )
+    .slice(0, 22)
+    .replaceAll("+", "-")
+    .replaceAll("/", "_");
+}
+export async function connect(
+  id: string,
+  operation: "create" | "join" | "resume",
+) {
+  if (!configured || !/^[\w-]{22}$/.test(id)) throw Error("Unavailable");
+  const { auth, db } = (client ??= setup());
+  await auth.authStateReady();
+  const uid = (auth.currentUser ?? (await signInAnonymously(auth)).user).uid;
+  const ref = doc(db, "games", id);
+  if (operation === "create")
+    await setDoc(ref, {
+      ...reset(),
+      closedBy: null,
+      createdAt: serverTimestamp(),
+      round: 1,
+      xUid: uid,
+      oUid: null,
+    });
+  if (operation === "join") await updateDoc(ref, { oUid: uid });
+  return {
+    id,
+    uid,
+    cleanup: () => deleteDoc(ref),
+    leave: () =>
+      runTransaction(db, async (tx) => {
+        const game = (await tx.get(ref)).data() as Game | undefined;
+        if (!game || game.closedBy) return;
+        if (!game.oUid) tx.delete(ref);
+        else tx.update(ref, { closedBy: uid });
+      }),
+    watch: (
+      receive: (game: Game) => void,
+      offline: () => void,
+      closed: () => void,
+    ) =>
+      onSnapshot(
+        ref,
+        { includeMetadataChanges: true },
+        (snap) => {
+          if (snap.metadata.hasPendingWrites) return;
+          if (snap.metadata.fromCache) return offline();
+          if (!snap.exists()) return closed();
+          receive(snap.data() as Game);
+        },
+        closed,
+      ),
+    async act(
+      expected: Game,
+      action: number | "invite" | "accept" | "decline",
+    ) {
+      const commit = (replyOnly = false) =>
+        runTransaction(db, async (tx) => {
+          const g = (await tx.get(ref)).data() as Game | undefined;
+          if (!g || g.closedBy || g.round !== expected.round || !g.oUid)
+            throw Error("Stale round");
+          const { finished, turn } = inspect(g.board, g.round);
+          if (typeof action === "number") {
+            const index = action;
+            if (
+              finished ||
+              g.board[index] !== 0 ||
+              g.board.some((v, i) => v !== expected.board[i]) ||
+              uid !== (turn === 1 ? g.xUid : g.oUid)
+            )
+              throw Error("Stale move");
+            tx.update(ref, { board: move(g.board, index, g.round) });
+            return;
+          }
+          if (!finished) throw Error("Incomplete round");
+          if (!g.invitedBy) {
+            if (replyOnly || action !== "invite")
+              throw Error("Invitation expired");
+            tx.update(ref, { invitedBy: uid, declinedBy: null });
+          } else if (g.invitedBy !== uid) {
+            // A simultaneous invitation counts as consent on transaction retry.
+            if (action === "decline")
+              tx.update(ref, { invitedBy: null, declinedBy: uid });
+            else tx.update(ref, { ...reset(), round: g.round + 1 });
+          }
+        });
+      try {
+        await commit();
+      } catch (error) {
+        // Rules can reject the second invitation before Firestore retries a conflict.
+        // Re-read once and only accept a peer invitation in this exact round.
+        if (
+          action !== "invite" ||
+          !(error instanceof Error) ||
+          !("code" in error) ||
+          error.code !== "permission-denied"
+        )
+          throw error;
+        await commit(true);
+      }
+    },
+  };
+}
+export type Room = Awaited<ReturnType<typeof connect>>;
