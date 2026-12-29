@@ -58,3 +58,30 @@ export function rematchDelay(inviteAt: number | undefined, now: number) {
     ? 0
     : Math.min(3000, Math.max(0, Math.ceil(inviteAt + 3000 - now)));
 }
+
+// A denied game listener may arrive before the maintenance snapshot.
+export async function listenerMessage(
+  error: unknown,
+  online: boolean,
+  isPaused: () => Promise<boolean>,
+) {
+  if (!error) return "";
+  if (
+    !online ||
+    !(
+      error instanceof Error &&
+      "code" in error &&
+      error.code === "permission-denied"
+    )
+  )
+    return serviceMessage(error, online);
+  try {
+    return (await isPaused()) ? serviceMessage(Error("maintenance"), true) : "";
+  } catch (cause) {
+    // Keep the saved room until we can confirm the service is enabled.
+    return (
+      serviceMessage(cause, true) ||
+      "No pudimos verificar el estado del servicio."
+    );
+  }
+}

@@ -1,5 +1,10 @@
 import { Invitation } from "./Invitation";
-import { bounded, rematchDelay, serviceMessage } from "./onlineHelp";
+import {
+  bounded,
+  listenerMessage,
+  rematchDelay,
+  serviceMessage,
+} from "./onlineHelp";
 import { useEffect, useState } from "react";
 import { connect, configured, invitation, type Room, type Game } from "./room";
 import { Dialog } from "./Dialog";
@@ -162,9 +167,11 @@ function Connected({
     let last: Game | undefined;
     const disconnected = () => setOffline(true);
     window.addEventListener("offline", disconnected);
-    const pause = room.maintenance(() =>
-      interrupt(serviceMessage(Error("maintenance"), true)),
-    );
+    let stopped = false;
+    const pause = room.maintenance(() => {
+      stopped = true;
+      interrupt(serviceMessage(Error("maintenance"), true));
+    });
     const stop = room.watch(
       (g) => {
         if (g.closedBy) {
@@ -190,13 +197,17 @@ function Connected({
         }
       },
       disconnected,
-      (e) => {
-        const reason = !!e && serviceMessage(e, navigator.onLine);
+      async (e) => {
+        const reason = await listenerMessage(e, navigator.onLine, () =>
+          bounded(room.isPaused()),
+        );
+        if (stopped) return;
         if (reason) return interrupt(reason);
         close(last && Date.now() >= deadline(last) ? expiry(last) : failed);
       },
     );
     return () => {
+      stopped = true;
       stop();
       pause();
       window.removeEventListener("offline", disconnected);

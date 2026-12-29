@@ -88,8 +88,9 @@ async function openRoom(
   const uid = (auth.currentUser ?? (await signInAnonymously(auth)).user).uid;
   const ref = doc(db, "games", id);
   const status = doc(db, "config", "online");
-  if ((await getDocFromServer(status)).data()?.enabled === false)
-    throw Error("maintenance");
+  const isPaused = async () =>
+    (await getDocFromServer(status)).data()?.enabled === false;
+  if (await isPaused()) throw Error("maintenance");
   signal?.throwIfAborted();
   if (operation !== "resume") {
     const slot = doc(db, "players", uid);
@@ -141,6 +142,7 @@ async function openRoom(
   return {
     id,
     uid,
+    isPaused,
     maintenance: (pause: () => void) =>
       onSnapshot(
         status,
