@@ -22,6 +22,12 @@ export function serviceMessage(error: unknown, online: boolean) {
       return "Demasiados intentos. Esperá unos minutos.";
     case "deadline-exceeded":
       return "El servidor tardó demasiado en responder.";
+    case "Stale round":
+    case "Stale move":
+    case "Incomplete round":
+    case "Invitation expired":
+    case "aborted":
+    case "failed-precondition":
     case "permission-denied":
     case "not-found":
     case "Unavailable":
@@ -45,4 +51,10 @@ export async function bounded<T>(task: Promise<T>) {
   } finally {
     window.clearTimeout(timer);
   }
+}
+
+export function rematchDelay(inviteAt: number | undefined, now: number) {
+  return inviteAt === undefined
+    ? 0
+    : Math.min(3000, Math.max(0, Math.ceil(inviteAt + 3000 - now)));
 }

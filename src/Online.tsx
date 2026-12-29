@@ -1,5 +1,5 @@
 import { Invitation } from "./Invitation";
-import { bounded, serviceMessage } from "./onlineHelp";
+import { bounded, rematchDelay, serviceMessage } from "./onlineHelp";
 import { useEffect, useState } from "react";
 import { connect, configured, invitation, type Room, type Game } from "./room";
 import { Dialog } from "./Dialog";
@@ -213,6 +213,18 @@ function Connected({
     return () => clearTimeout(timer);
   }, [offline, !!game]);
   const finished = game && inspect(game.board).finished;
+  const inviteAt = game?.inviteAt?.toMillis();
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (inviteAt === undefined) return;
+    const current = Date.now();
+    setNow(current);
+    const delay = rematchDelay(inviteAt, current);
+    if (!delay) return;
+    const timer = window.setTimeout(() => setNow(inviteAt + 3000), delay);
+    return () => window.clearTimeout(timer);
+  }, [inviteAt]);
+  const cooling = rematchDelay(inviteAt, now) > 0;
   const sent = game?.invitedBy === room.uid;
   const invited = !!game?.invitedBy && !sent;
   const disabled = busy || offline || pending !== undefined;
@@ -275,10 +287,16 @@ function Connected({
               {finished && (
                 <button
                   className={s.primary}
-                  disabled={disabled || sent}
+                  disabled={disabled || sent || (!invited && cooling)}
                   onClick={() => act(invited ? "accept" : "invite")}
                 >
-                  {sent ? "Esperando…" : invited ? "Aceptar" : "¿Jugamos otra?"}
+                  {sent
+                    ? "Esperando…"
+                    : invited
+                      ? "Aceptar"
+                      : cooling
+                        ? "Esperá…"
+                        : "¿Jugamos otra?"}
                 </button>
               )}
               {exitButton}
