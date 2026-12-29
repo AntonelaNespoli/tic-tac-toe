@@ -110,3 +110,21 @@ Las reglas restringen lecturas a participantes y deniegan listados. La entrada p
 - `npm test` ejecuta las pruebas del motor, incluidas todas las secuencias de X frente a la estrategia de la computadora.
 - `npm run test:rules` requiere el emulador Firestore anterior. Comprueba permisos, concurrencia, turnos, revancha y vencimiento en un proyecto de prueba.
 - `npm run build` valida TypeScript y genera dist. `npm run preview` sirve esa compilación sin emuladores.
+
+## Despliegue en GitHub Pages
+
+El [workflow de Pages](.github/workflows/pages.yml) se ejecuta al actualizar `master`. Instala las dependencias con Node 22, ejecuta las pruebas del motor, comprueba la configuración pública y compila TypeScript y Vite. Solo publica el contenido de `dist` si todos los pasos anteriores pasan. Las reglas de Firestore se prueban y publican por separado.
+
+1. En **Settings → Secrets and variables → Actions → Variables**, creá cuatro **Repository variables**. Pegá los valores sin comillas, sin el nombre de la variable y sin espacios.
+2. En **Settings → Pages → Build and deployment → Source**, seleccioná **GitHub Actions**. Si restringís el entorno `github-pages`, permití despliegues desde `master`.
+3. Verificá que el dominio de Pages esté autorizado en la clave de sitio de Fraud Defense y que la clave de API web permita solicitudes desde ese origen.
+4. En **Actions → Deploy Tic Tac Toe to GitHub Pages**, revisá el resultado y abrí la URL de la ejecución. Para aplicar cambios de variables sin editar el código, usá **Run workflow** sobre `master`.
+
+| Variable | Origen |
+| --- | --- |
+| `VITE_PROJECT_ID` | Firebase, configuración de la app web, `projectId` |
+| `VITE_API_KEY` | Firebase, configuración de la app web, `apiKey` |
+| `VITE_APP_ID` | Firebase, configuración de la app web, `appId` |
+| `VITE_APP_CHECK_SITE_KEY` | Clave pública de sitio de reCAPTCHA Enterprise registrada en App Check |
+
+Vite incorpora estos valores al JavaScript público. El workflow desactiva los emuladores y la depuración. Nunca subas tokens de depuración, claves privadas ni archivos de cuentas de servicio. Pages usa el token temporal de GitHub Actions.

@@ -1,0 +1,65 @@
+name: Deploy Tic Tac Toe to GitHub Pages
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Validate Firebase settings and build
+        env:
+          VITE_PROJECT_ID: ${{ vars.VITE_PROJECT_ID }}
+          VITE_API_KEY: ${{ vars.VITE_API_KEY }}
+          VITE_APP_ID: ${{ vars.VITE_APP_ID }}
+          VITE_APP_CHECK_SITE_KEY: ${{ vars.VITE_APP_CHECK_SITE_KEY }}
+          VITE_EMULATORS: 'false'
+          VITE_APP_CHECK_DEBUG: 'false'
+        shell: bash
+        run: |
+          for name in VITE_PROJECT_ID VITE_API_KEY VITE_APP_ID VITE_APP_CHECK_SITE_KEY; do
+            if [[ ! ${!name} =~ ^[^[:space:]]+$ ]]; then
+              echo "::error::Missing or invalid repository variable $name"
+              exit 1
+            fi
+          done
+          npm run build
+          test -s dist/index.html
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
