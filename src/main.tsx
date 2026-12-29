@@ -1,15 +1,18 @@
 import { createRoot } from "react-dom/client";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useState, useEffect } from "react";
 import "@fontsource/plus-jakarta-sans/latin-600.css";
 import "@fontsource/plus-jakarta-sans/latin-800.css";
-import { Local } from "./Match";
+import { Local } from "./Local";
 import s from "./Game.module.scss";
 import type { Room } from "./room";
 const Online = lazy(() => import("./Online"));
 function App() {
   const [mode, setMode] = useState(
-    sessionStorage.getItem("tic-tac-toe:room") ? 2 : 0,
+    sessionStorage.getItem("tic-tac-toe:room")
+      ? 2
+      : Number(sessionStorage.getItem("tt:mode") ?? 0),
   );
+  useEffect(() => sessionStorage.setItem("tt:mode", String(mode)), [mode]);
   const [busy, setBusy] = useState(false);
   const [room, setRoom] = useState<Room>();
   return (

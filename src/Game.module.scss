@@ -282,3 +282,51 @@ dialog h2 {
 dialog p {
   font-size: 14px;
 }
+.levels,
+.tools {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  button {
+    background: transparent;
+    color: #b6c8e4;
+    font-size: 13px;
+    padding: 6px 12px;
+    min-height: 44px;
+  }
+}
+.levels {
+  margin-top: 12px;
+  .active {
+    box-shadow: inset 0 0 0 1px #8295e2;
+    color: white;
+    background: #293e78;
+  }
+  button:before {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #60e5c3;
+    margin-right: 7px;
+  }
+  button:nth-child(2):before {
+    background: #ffa430;
+  }
+  button:last-child:before {
+    background: #ff8394;
+  }
+}
+.tools {
+  justify-content: space-between;
+  color: #adc1de;
+  font-size: 13px;
+  min-height: 44px;
+  button {
+    padding: 6px;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+}
