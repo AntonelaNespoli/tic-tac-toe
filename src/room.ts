@@ -77,9 +77,10 @@ export function invitation() {
     .replaceAll("+", "-")
     .replaceAll("/", "_");
 }
-export async function connect(
+async function openRoom(
   id: string,
   operation: "create" | "join" | "resume",
+  signal?: AbortSignal,
 ) {
   if (!configured || !/^[\w-]{22}$/.test(id)) throw Error("Unavailable");
   const { auth, db } = (client ??= setup());
@@ -89,33 +90,53 @@ export async function connect(
   const status = doc(db, "config", "online");
   if ((await getDocFromServer(status)).data()?.enabled === false)
     throw Error("maintenance");
+  signal?.throwIfAborted();
   if (operation !== "resume") {
     const slot = doc(db, "players", uid);
-    await runTransaction(db, async (tx) => {
-      const old = (await tx.get(slot)).data();
-      const times: Timestamp[] = old ? [...old.history, old.at] : [];
-      if (times.length >= 5 && Date.now() < times[0].toMillis() + 600000)
-        throw Error("limit");
-      tx.set(slot, {
-        game: id,
-        at: serverTimestamp(),
-        history: times.slice(-4),
-      });
-      if (operation === "create")
-        tx.set(ref, {
-          ...reset(),
-          closedBy: null,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-          xMove: null,
-          oMove: null,
-          inviteAt: null,
-          round: 1,
-          xUid: uid,
-          oUid: null,
+    try {
+      await runTransaction(db, async (tx) => {
+        const old = (await tx.get(slot)).data();
+        signal?.throwIfAborted();
+        const times: Timestamp[] = old ? [...old.history, old.at] : [];
+        if (times.length >= 5 && Date.now() < times[0].toMillis() + 600000)
+          throw Error("limit");
+        tx.set(slot, {
+          game: id,
+          at: serverTimestamp(),
+          history: times.slice(-4),
         });
-      else tx.update(ref, { oUid: uid, updatedAt: serverTimestamp() });
-    });
+        if (operation === "create")
+          tx.set(ref, {
+            ...reset(),
+            closedBy: null,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+            xMove: null,
+            oMove: null,
+            inviteAt: null,
+            round: 1,
+            xUid: uid,
+            oUid: null,
+          });
+        else tx.update(ref, { oUid: uid, updatedAt: serverTimestamp() });
+      });
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        "code" in error &&
+        error.code === "permission-denied"
+      ) {
+        const previous = (await getDocFromServer(slot)).data()?.game;
+        if (previous) {
+          const game = await getDocFromServer(doc(db, "games", previous)).catch(
+            () => null,
+          );
+          if (game?.exists() && !game.data().closedBy)
+            throw new ExistingRoom(previous);
+        }
+      }
+      throw error;
+    }
   }
   return {
     id,
@@ -139,7 +160,7 @@ export async function connect(
     watch: (
       receive: (game: Game) => void,
       offline: () => void,
-      closed: () => void,
+      closed: (error?: unknown) => void,
     ) =>
       onSnapshot(
         ref,
@@ -220,5 +241,15 @@ export async function connect(
       }
     },
   };
+}
+class ExistingRoom extends Error {}
+export async function connect(...args: Parameters<typeof openRoom>) {
+  try {
+    return await openRoom(...args);
+  } catch (e) {
+    if (e instanceof ExistingRoom)
+      return openRoom(e.message, "resume", args[2]);
+    throw e;
+  }
 }
 export type Room = Awaited<ReturnType<typeof connect>>;

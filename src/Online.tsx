@@ -1,4 +1,6 @@
-import { useEffect, useState, useRef } from "react";
+import { Invitation } from "./Invitation";
+import { bounded, serviceMessage } from "./onlineHelp";
+import { useEffect, useState } from "react";
 import { connect, configured, invitation, type Room, type Game } from "./room";
 import { Dialog } from "./Dialog";
 import { Match, tally } from "./Match";
@@ -15,25 +17,30 @@ type Props = {
 
 export default function Online({ onBusy, onRoom, room }: Props) {
   const [error, setError] = useState("");
+  const [outage, setOutage] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   async function enter(id: string, action: Parameters<typeof connect>[1]) {
-    if (!navigator.onLine) return setError("Revisá tu conexión.");
+    if (!navigator.onLine) return setOutage(serviceMessage(null, false));
+    const controller = new AbortController();
     setBusy(true);
     onBusy(true);
     setError("");
     try {
-      const result = await connect(id, action);
-      sessionStorage.setItem(storageKey, id);
+      const result = await bounded(connect(id, action, controller.signal));
+      sessionStorage.setItem(storageKey, result.id);
       onRoom(result);
-    } catch {
+    } catch (e) {
+      const reason = serviceMessage(e, navigator.onLine);
+      if (reason || action === "create")
+        return setOutage(
+          reason ||
+            "No pudimos habilitar la partida. Revisá el acceso al servicio.",
+        );
       sessionStorage.removeItem(storageKey);
-      setError(
-        action === "create"
-          ? "No se pudo crear la partida. Revisá la conexión y la configuración."
-          : unavailable,
-      );
+      setError(unavailable);
     } finally {
+      controller.abort();
       setBusy(false);
       onBusy(false);
     }
@@ -42,20 +49,39 @@ export default function Online({ onBusy, onRoom, room }: Props) {
     const id = resumeId();
     if (id && configured) void enter(id, "resume");
   }, []);
-  if (!configured)
+  if (!configured || outage)
     return (
-      <div className={s.panel}>
-        <h2>Partida privada</h2>
-        <p>
-          Para jugar en línea, configurá Firebase según el README. Los otros
-          modos siguen disponibles.
-        </p>
-      </div>
+      <section className={s.panel} role="alert">
+        <div className={s.logo} aria-hidden>
+          ⚙
+        </div>
+        <h2>Modo en línea no disponible</h2>
+        <p>{outage || "Falta configurar el servicio de partidas."}</p>
+        <p>Podés seguir jugando en Local o contra la computadora.</p>
+        {configured && (
+          <button
+            className={s.primary}
+            onClick={() => {
+              if (!navigator.onLine)
+                return setOutage(serviceMessage(null, false));
+              setOutage("");
+              const id = resumeId();
+              if (id) void enter(id, "resume");
+            }}
+          >
+            Reintentar
+          </button>
+        )}
+      </section>
     );
   if (room)
     return (
       <Connected
         room={room}
+        interrupt={(reason) => {
+          onRoom();
+          setOutage(reason);
+        }}
         close={(reason) => {
           sessionStorage.removeItem(storageKey);
           onRoom();
@@ -115,8 +141,10 @@ export default function Online({ onBusy, onRoom, room }: Props) {
 function Connected({
   room,
   close,
+  interrupt,
 }: {
   room: Room;
+  interrupt: (reason: string) => void;
   close: (reason: string) => void;
 }) {
   const [game, setGame] = useState<Game>();
@@ -124,16 +152,19 @@ function Connected({
   const [offline, setOffline] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [copied, setCopied] = useState(false);
+
   const [pending, setPending] = useState<number>();
   const [exiting, setExiting] = useState(false);
-  const code = useRef<HTMLInputElement>(null);
+
   const failed = "No pudimos recuperar la partida.";
   useEffect(() => {
     let scored = 0;
     let last: Game | undefined;
     const disconnected = () => setOffline(true);
     window.addEventListener("offline", disconnected);
+    const pause = room.maintenance(() =>
+      interrupt(serviceMessage(Error("maintenance"), true)),
+    );
     const stop = room.watch(
       (g) => {
         if (g.closedBy) {
@@ -159,14 +190,28 @@ function Connected({
         }
       },
       disconnected,
-      () => close(last && Date.now() >= deadline(last) ? expiry(last) : failed),
+      (e) => {
+        const reason = !!e && serviceMessage(e, navigator.onLine);
+        if (reason) return interrupt(reason);
+        close(last && Date.now() >= deadline(last) ? expiry(last) : failed);
+      },
     );
     return () => {
       stop();
+      pause();
       window.removeEventListener("offline", disconnected);
     };
   }, [room]);
   const player = game?.xUid === room.uid ? 1 : 2;
+  useEffect(() => {
+    if (game && !offline) return;
+    const timer = setTimeout(
+      () =>
+        interrupt(serviceMessage(Error("deadline-exceeded"), navigator.onLine)),
+      15000,
+    );
+    return () => clearTimeout(timer);
+  }, [offline, !!game]);
   const finished = game && inspect(game.board).finished;
   const sent = game?.invitedBy === room.uid;
   const invited = !!game?.invitedBy && !sent;
@@ -177,8 +222,10 @@ function Connected({
     setBusy(true);
     if (typeof action === "number") setPending(action);
     try {
-      await room.act(game, action);
-    } catch {
+      await bounded(room.act(game, action));
+    } catch (e) {
+      const reason = serviceMessage(e, navigator.onLine);
+      if (reason) return interrupt(reason);
       setPending(undefined);
       setError("No se pudo confirmar la acción. Volvé a intentar.");
     } finally {
@@ -188,9 +235,11 @@ function Connected({
   async function exit() {
     setBusy(true);
     try {
-      await room.leave();
+      await bounded(room.leave());
       close("");
-    } catch {
+    } catch (e) {
+      const reason = serviceMessage(e, navigator.onLine);
+      if (reason) return interrupt(reason);
       setExiting(false);
       setError("No se pudo confirmar la salida. Volvé a intentar.");
     } finally {
@@ -207,30 +256,7 @@ function Connected({
       {!game ? (
         <p>Conectando…</p>
       ) : !game.oUid ? (
-        <div className={s.panel}>
-          <h2>Esperando rival…</h2>
-          <p>Compartí este código con una persona. Vos sos X.</p>
-          <input
-            ref={code}
-            aria-label="Código"
-            readOnly
-            value={room.id}
-            onFocus={(e) => e.target.select()}
-          />
-          <button
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(room.id);
-                setCopied(true);
-              } catch {
-                code.current?.focus();
-                setError("Copiá el código seleccionado.");
-              }
-            }}
-          >
-            {copied ? "Copiado ✓" : "Copiar código"}
-          </button>
-        </div>
+        <Invitation id={room.id} />
       ) : (
         <Match
           board={game.board}

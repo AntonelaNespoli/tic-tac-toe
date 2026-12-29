@@ -530,3 +530,23 @@ section {
     margin: 0 6px;
   }
 }
+.invitation {
+  margin: 12px auto;
+  summary {
+    cursor: pointer;
+    color: #c1cbff;
+  }
+  textarea {
+    background: #061936;
+    color: white;
+    border: 1px solid #6579b9;
+    border-radius: 12px;
+    width: 100%;
+    resize: vertical;
+    padding: 12px;
+    margin-top: 10px;
+    font: inherit;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+}
