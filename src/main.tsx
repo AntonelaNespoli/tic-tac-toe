@@ -4,7 +4,7 @@ import "@fontsource/plus-jakarta-sans/latin-600.css";
 import "@fontsource/plus-jakarta-sans/latin-800.css";
 import { Local } from "./Match";
 import s from "./Game.module.scss";
-import type { Room } from "./online";
+import type { Room } from "./room";
 const Online = lazy(() => import("./Online"));
 function App() {
   const [mode, setMode] = useState(

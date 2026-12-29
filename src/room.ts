@@ -114,11 +114,13 @@ export async function connect(
         } else if (finished) {
           if (g.replayX && g.replayO)
             tx.update(ref, { ...reset(), round: g.round + 1 });
-          else
+          else {
             tx.update(
               ref,
               uid === g.xUid ? { replayX: true } : { replayO: true },
             );
+            return uid === g.xUid ? g.replayO : g.replayX;
+          }
         }
       }),
   };

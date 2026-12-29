@@ -1,11 +1,5 @@
 import { useEffect, useState, useRef } from "react";
-import {
-  connect,
-  configured,
-  invitation,
-  type Room,
-  type Game,
-} from "./online";
+import { connect, configured, invitation, type Room, type Game } from "./room";
 import { Match, tally } from "./Match";
 import { inspect } from "./game";
 import s from "./Game.module.scss";
@@ -160,7 +154,8 @@ function Connected({
     if (!game) return;
     setBusy(true);
     try {
-      await room.act(game, i);
+      const secondVote = await room.act(game, i);
+      if (secondVote) await room.act(game);
     } catch {
       setError("La partida cambió. Revisá la conexión y volvé a intentar.");
     } finally {
