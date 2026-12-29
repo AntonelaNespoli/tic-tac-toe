@@ -37,8 +37,9 @@ try {
     oUid: null,
     round: 1,
     board: empty,
-    replayX: false,
-    replayO: false,
+    invitedBy: null,
+    declinedBy: null,
+    closedBy: null,
     createdAt: serverTimestamp(),
   };
   await assertFails(setDoc(game(env.unauthenticatedContext()), init));
@@ -66,11 +67,28 @@ try {
     await updateDoc(i < 3 ? x : o, { board });
   }
   await assertFails(updateDoc(o, { board: board.with(5, 2) }));
-  await updateDoc(o, { replayO: true });
-  const reset = { round: 2, board: empty, replayO: false, replayX: false };
+  const reset = { round: 2, board: empty, invitedBy: null, declinedBy: null };
+  await assertFails(updateDoc(x, reset));
+  await assertFails(updateDoc(x, { invitedBy: "stranger" }));
+  await updateDoc(x, { invitedBy: "x" });
+  await assertFails(updateDoc(x, reset));
+  await assertFails(updateDoc(x, { invitedBy: null, declinedBy: "x" }));
+  const rival = (await getDoc(x)).data().oUid;
+  await updateDoc(o, { invitedBy: null, declinedBy: rival });
   await assertFails(updateDoc(o, reset));
-  await updateDoc(x, { replayX: true });
-  await updateDoc(o, reset);
+  await updateDoc(o, { invitedBy: rival, declinedBy: null });
+  await updateDoc(x, reset);
+  await assertFails(updateDoc(x, { board: empty.with(0, 1) }));
+  await updateDoc(o, { board: empty.with(0, 2) });
+  await assertFails(updateDoc(o, { invitedBy: rival }));
+  await assertFails(updateDoc(x, { closedBy: rival }));
+  await assertFails(deleteDoc(x));
+  await updateDoc(x, { closedBy: "x" });
+  await assertFails(updateDoc(x, { board: empty.with(0, 2).with(1, 1) }));
+  await assertFails(deleteDoc(x));
+  assert.equal((await getDoc(o)).data().closedBy, "x");
+  await deleteDoc(o);
+  await setDoc(x, init);
   await env.withSecurityRulesDisabled((ctx) =>
     updateDoc(game(ctx), { createdAt: new Date(0) }),
   );
