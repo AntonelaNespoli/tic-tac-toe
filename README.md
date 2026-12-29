@@ -1,40 +1,47 @@
-# Tic-Tac-Toe Game
+# Tic Tac Toe
 
-This is a simple Tic-Tac-Toe that started with the [Create React App](https://github.com/facebook/create-react-app). It has two game modes: against the machine or multiplayer.
+Tres modos de juego con React, TypeScript, Vite y Sass Modules. El motor es independiente de Firebase. La computadora usa Minimax en su variante Negamax y prefiere el camino más corto a la victoria.
 
-In the upper left you have a `restart button`, to restart the game when it is finished or whenever you want. On the same line on the right you have a `toggle` to activate multiplayer mode, when you change the mode the game restarts. Below the board you have the `score board`, the orange one is for the crosses and the light blue one is for the noughts.
-### You can try it [here!](https://antonelanespoli.github.io/tic-tac-toe/)
----
-![game image](./src/assets/images/tic-tac-toe.png)
----
-## Available Scripts
+## Inicio rápido
 
-In the project directory, you can run:
+Usá Node.js 22.12 o posterior de la serie 22 y npm. Desde la raíz ejecutá
 
-### `npm start`
+```sh
+npm ci
+npm run dev
+```
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+Abrí la dirección que imprime Vite. Computadora y Local funcionan sin configurar servicios. X empieza cada ronda. Reiniciar conserva el marcador y cambiar de modo lo reinicia.
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+## Dos jugadores en línea
 
-### `npm run build`
+Elegí una de las configuraciones siguientes. Reiniciá Vite después de cambiar el entorno. Para probar en una sola PC usá una ventana normal y otra privada, o dos perfiles diferentes. Dos pestañas del mismo perfil pueden compartir identidad.
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+1. En el primer perfil elegí **En línea → Crear partida** y copiá el código.
+2. En el otro perfil pegalo y elegí **Unirme a la partida**. Solo quien tenga el código y llegue primero puede ocupar O. La invitación vence a los 10 minutos.
+3. Jugá por turnos. Los cambios confirmados se sincronizan mediante una escucha de Firestore. Cuando ambos aceptan la revancha empieza la siguiente ronda.
+4. **Salir** cierra para ambos. Recargar la misma pestaña intenta recuperar la sesión, aunque puede perderse el marcador. El plazo total es de una hora desde la creación, incluidas revanchas.
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+### Pruebas aisladas con emuladores
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+Requiere Java 21 y Firebase CLI instalada (comando firebase). La primera ejecución descarga los emuladores. En .env.local escribí únicamente
 
-### `npm run eject`
+```dotenv
+VITE_EMULATORS=true
+```
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+En una terminal ejecutá `npm run emulators`. Esperá a que estén listos Auth en 127.0.0.1:19299 y Firestore en 127.0.0.1:18282. En otra terminal ejecutá `npm run dev`. Este modo solo se activa durante desarrollo y usa el proyecto ficticio demo-tictactoe.
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+### Firebase Cloud en Spark
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
+Usá un proyecto dedicado, sin facturación vinculada. Habilitá Anonymous en Authentication y creá Firestore en modo producción. Antes de habilitar partidas remotas, verificá y aplicá las reglas de firestore.rules en el proyecto correcto. Sin reglas configuradas, mantené los accesos cerrados.
 
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
+Copiá .env.example como .env.local y completá VITE_PROJECT_ID, VITE_API_KEY y VITE_APP_ID con la configuración web del proyecto. Dejá VITE_EMULATORS en false. Las variables VITE_ son visibles en el navegador. Nunca uses claves privadas o cuentas de servicio. Para activar App Check con reCAPTCHA v3, registrá el dominio, completá VITE_APP_CHECK_SITE_KEY con la clave pública y comprobá las métricas antes de exigir tokens en Firestore. Confirmá disponibilidad y cuotas sin facturación.
+
+Las reglas restringen lecturas a participantes y deniegan listados. La entrada por código se realiza sin leer el documento previamente. Las transacciones comprueban el estado esperado y las reglas validan cada transición, incluidas las nueve casillas. Una sesión anónima puede crear partidas. App Check reduce abuso, pero no garantiza que solo el cliente oficial envíe solicitudes. Supervisá cuotas y documentos huérfanos. El vencimiento corta el acceso y la aplicación intenta borrar la partida al salir. No hay borrado programado en Spark. Los documentos abandonados pueden requerir limpieza manual.
+
+## Verificación
+
+- `npm test` ejecuta las pruebas del motor, incluidas todas las secuencias de X frente a la estrategia de la computadora.
+- `npm run test:rules` requiere el emulador Firestore anterior. Comprueba permisos, concurrencia, turnos, revancha y vencimiento en un proyecto de prueba.
+- `npm run build` valida TypeScript y genera dist. `npm run preview` sirve esa compilación sin emuladores.
