@@ -90,7 +90,9 @@ header button {
   background: #ffffff14;
   font-size: 13px;
 }
-section {
+.board {
+  position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 10px;
@@ -360,7 +362,7 @@ header .primary {
   background: #142747;
   color: #c7d6f3;
 }
-.wait + section .cell:empty {
+.wait + .board .cell:empty {
   background: #778aa7;
   box-shadow: none;
 }
@@ -399,10 +401,6 @@ header .primary {
   background: #ffffff17;
   color: white;
   opacity: 1;
-}
-section {
-  position: relative;
-  isolation: isolate;
 }
 .pending span {
   opacity: 0.55;
@@ -548,5 +546,17 @@ section {
     font: inherit;
     font-size: 14px;
     line-height: 1.5;
+  }
+}
+@media (max-width: 680px) {
+  .game h1 {
+    font-size: clamp(23px, 7.2vw, 30px);
+    text-align: left;
+    line-height: 48px;
+    white-space: nowrap;
+    margin-bottom: 12px;
+  }
+  .game {
+    padding-top: max(12px, env(safe-area-inset-top));
   }
 }

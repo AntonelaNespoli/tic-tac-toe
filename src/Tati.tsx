@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useLayoutEffect, useEffect, useState, useRef } from "react";
 import fallback from "./guide.json";
 import s from "./Tati.module.scss";
 type Topic = keyof typeof fallback;
@@ -61,13 +61,33 @@ export function Tati() {
   const [selection, setSelection] = useState<Topic>();
   const [guide, setGuide] = useState<Guide>(fallback);
   const [typing, setTyping] = useState(false);
+  const [modal, setModal] = useState(false);
   const launcher = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
   const loaded = useRef(false);
   function close() {
     setOpen(false);
-    launcher.current?.focus();
+    requestAnimationFrame(() =>
+      launcher.current?.focus({ preventScroll: true }),
+    );
   }
+  useLayoutEffect(() => {
+    if (!open) return;
+    const viewport = window.matchMedia("(max-width: 779px)");
+    const game = document.querySelector("main")!;
+    const sync = () => {
+      game.inert = viewport.matches;
+      setModal(viewport.matches);
+      if (viewport.matches) panel.current?.focus({ preventScroll: true });
+    };
+    sync();
+    viewport.addEventListener("change", sync);
+    return () => {
+      viewport.removeEventListener("change", sync);
+      game.inert = false;
+      setModal(false);
+    };
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     if (!loaded.current) {
@@ -99,6 +119,8 @@ export function Tati() {
           ref={panel}
           tabIndex={-1}
           aria-label="Tati"
+          role={modal ? "dialog" : undefined}
+          aria-modal={modal || undefined}
           id="guide"
           className={s.panel}
         >
@@ -119,7 +141,10 @@ export function Tati() {
                 </p>
                 {sections.map(([icon, title, topics], i) => (
                   <button key={title} onClick={() => setSection(i)}>
-                    {icon}　{title}
+                    <span className={s.icon} aria-hidden>
+                      {icon}
+                    </span>
+                    {title}
                     <span>
                       {topics.every((t) => asked.includes(t)) ? "✓" : "›"}
                     </span>
@@ -189,12 +214,20 @@ export function Tati() {
       <button
         className={s.launch}
         aria-label={open ? "Cerrar guía" : "Abrir Tati"}
+        tabIndex={modal ? -1 : 0}
         aria-expanded={open}
         ref={launcher}
         onClick={() => (open ? close() : setOpen(true))}
       >
         {open ? (
-          "⌄"
+          <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M5 5L19 19M19 5L5 19"
+              stroke="currentColor"
+              strokeWidth="3"
+              strokeLinecap="round"
+            />
+          </svg>
         ) : (
           <>
             <span>¿Te ayudo?</span>

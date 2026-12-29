@@ -78,9 +78,12 @@ export function Match({
       </header>
       <section
         aria-label="Tablero"
-        className={
-          finished ? (loss ? s.loss : winner ? s.victory : s.draw) : undefined
-        }
+        className={[
+          s.board,
+          finished && (loss ? s.loss : winner ? s.victory : s.draw),
+        ]
+          .filter(Boolean)
+          .join(" ")}
       >
         {board.map((value, i) => {
           const cell = pending === i ? player : value;
