@@ -38,39 +38,22 @@ export function Match({
   const loss = !!winner && !!player && player !== winner;
   const sending = pending !== undefined;
   const online = !!player && !computer;
-  const status = offline
-    ? "Reconectando…"
-    : sending
-      ? "Enviando…"
-      : winner
-        ? !player
-          ? "Ganó " + symbols[winner]
-          : loss
-            ? "¡Perdiste!"
-            : "¡Ganaste!"
-        : finished
-          ? "¡Empate!"
-          : !player
-            ? "Turno de " + symbols[turn]
-            : waiting
-              ? computer
-                ? "Pensando…"
-                : "Turno rival · " + symbols[turn]
-              : "Tu turno · " + symbols[player];
-  const theme =
-    offline || sending
-      ? "wait"
-      : finished
-        ? winner
-          ? loss
-            ? "lost"
-            : "won"
-          : "tie"
-        : !player
-          ? "local" + symbols[turn]
-          : waiting
-            ? "wait"
-            : "ready";
+  function banner() {
+    if (offline) return ["wait", "Reconectando…"];
+    if (sending) return ["wait", "Enviando…"];
+    if (loss) return ["lost", "¡Perdiste!"];
+    if (winner)
+      return ["won", player ? "¡Ganaste!" : "Ganó " + symbols[winner]];
+    if (finished) return ["tie", "¡Empate!"];
+    if (!player) return ["local" + symbols[turn], "Turno de " + symbols[turn]];
+    if (waiting)
+      return [
+        "wait",
+        computer ? "Pensando…" : "Turno rival · " + symbols[turn],
+      ];
+    return ["ready", "Tu turno · " + symbols[player]];
+  }
+  const [theme, status] = banner();
   useEffect(() => {
     if (!online) return;
     document.title = (invited ? "¿Jugamos otra?" : status) + " · Tic Tac Toe";
@@ -155,7 +138,7 @@ function Result({ line, celebrate }: { line: number[]; celebrate: boolean }) {
       {celebrate &&
         Array.from({ length: 36 }, (_, i) => {
           const angle = i * 2.4,
-            r = 24 + (i % 7) * 4;
+            r = 14 + ((i * 17) % 35);
           return (
             <g
               key={i}

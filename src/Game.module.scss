@@ -77,11 +77,14 @@ nav .active {
   color: white;
 }
 header {
-  margin: 16px 0 10px;
+  margin: 12px 0 10px;
   background: #262262;
-  padding: 5px 6px 5px 16px;
+  padding: 5px 6px 5px 12px;
   border-radius: 12px;
-  min-height: 52px;
+  min-height: 56px;
+  gap: 5px;
+  font-size: 14px;
+  transition: background 0.2s;
 }
 header button {
   background: #ffffff14;
@@ -144,7 +147,6 @@ section {
 .cell.win {
   box-shadow: inset 0 0 0 3px #fff;
   background: #223e70;
-  animation: pop 0.35s;
 }
 footer {
   margin-top: 14px;
@@ -329,14 +331,6 @@ dialog p {
     text-decoration: underline;
     text-underline-offset: 4px;
   }
-}
-header {
-  margin-top: 12px;
-  gap: 5px;
-  padding-left: 12px;
-  font-size: 14px;
-  min-height: 56px;
-  transition: background 0.2s;
 }
 header > div:first-child {
   display: flex;
