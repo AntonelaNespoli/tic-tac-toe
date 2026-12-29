@@ -1,6 +1,6 @@
 # Tic Tac Toe · Tatetí
 
-Jugá contra la computadora, compartí el tablero con otra persona o invitá a un rival con un código privado. La interfaz está hecha con React, TypeScript y Sass Modules. Vite carga Firebase al abrir el modo en línea.
+Jugá contra la computadora, compartí el tablero con otra persona o invitá a un rival con un código privado. La interfaz está hecha con React, TypeScript y Sass Modules. Vite carga Firebase al abrir el modo en línea o consultar la guía de Tati.
 
 | Quiero probar | Qué necesito |
 | --- | --- |
@@ -39,11 +39,11 @@ El título de la pestaña indica de quién es el turno, el resultado y las invit
 
 Elegí una de las configuraciones siguientes. Reiniciá Vite después de cambiar el entorno. Para probar en una sola PC usá una ventana normal y otra privada, o dos perfiles diferentes. Dos pestañas del mismo perfil pueden compartir identidad.
 
-1. En el primer perfil elegí **En línea → Crear partida** y copiá el código.
+1. En el primer perfil elegí **En línea → Crear partida** y usá **Copiar código** o **Copiar invitación**. En **Personalizar invitación** podés editar el mensaje sin quitar el código. El texto se copia al portapapeles, no se envía automáticamente. Para invitar desde otro dispositivo usá la dirección publicada.
 2. En el otro perfil pegalo y elegí **Unirme a la partida**. Solo quien tenga el código y llegue primero puede ocupar O. La invitación vence a los 10 minutos.
 3. Jugá por turnos. La ficha aparece atenuada hasta la confirmación de Firestore. Si la escritura falla, la ficha se retira y podés volver a intentar. El marcador solo cambia con un resultado confirmado.
 4. Al terminar, elegí **¿Jugamos otra?**. Tu rival puede aceptar o rechazar con **Ahora no** o Escape. Si ambos invitan al mismo tiempo, comienza una sola ronda. Las fichas de cada participante se conservan.
-5. **Salir** pide confirmación y avisa al rival una vez que Firestore registra el abandono. Perder la conexión o cerrar la pestaña no implica abandonar. Recargar la misma pestaña intenta recuperar la sesión, aunque puede perderse el marcador. El plazo total es de una hora desde la creación, incluidas revanchas.
+5. **Salir** pide confirmación y avisa al rival una vez que Firestore registra el abandono. Perder la conexión o cerrar la pestaña no implica abandonar. Recargar la misma pestaña intenta recuperar la sesión, aunque puede perderse el marcador. La partida vence después de 30 minutos sin actividad o dos horas desde su creación, lo que ocurra primero.
 
 ### Pruebas aisladas con emuladores
 
@@ -55,9 +55,32 @@ VITE_EMULATORS=true
 
 En una terminal ejecutá `npm run emulators`. Esperá a que estén listos Auth en 127.0.0.1:19299 y Firestore en 127.0.0.1:18282. En otra terminal ejecutá `npm run dev`. Este modo solo se activa durante desarrollo y usa el proyecto ficticio demo-tictactoe.
 
+### Tati, guía interactiva
+
+Abrí la mascota para explorar las reglas del juego, Minimax, el desarrollo y la seguridad. La guía marca los temas leídos durante la sesión. Podés minimizarla, volver a una pregunta, reiniciar la guía o cerrarla con Escape. No usa IA ni guarda las preguntas en el servidor.
+
+Al abrirla por primera vez, si hay configuración y no hay caché vigente, consulta un único documento de Firestore, `guides/tati`. Guarda las respuestas válidas en el navegador durante 24 horas. Mientras carga, si falta un campo o si falla la conexión, usa [las respuestas incluidas](src/guide.json). Para comprobar una actualización de inmediato, borrá solo la entrada de almacenamiento local que empieza con `tt:tati:v1:` y recargá.
+
+- Con el emulador iniciado, ejecutá `node scripts/seed-guide.mjs` para cargar o reemplazar el documento de prueba. El script solo escribe en el emulador de localhost.
+- En Cloud, desde la consola de Firestore, creá la colección `guides` y el documento `tati`. Copiá los pares de `src/guide.json` como campos individuales de tipo string, de 1 a 800 caracteres. Para ver el formato REST sin escribir datos, ejecutá `node scripts/seed-guide.mjs --print`. La guía es pública. No incluyas datos privados. Los clientes no pueden escribir ni listar la colección.
+
+### Límites y mantenimiento
+
+Firestore valida el tiempo del servidor y la pertenencia a la partida. Crear o unirse requiere actualizar en una misma transacción la partida y el registro privado `players/{uid}`. La regla verifica ambos documentos con `getAfter`. Cada identidad admite una partida activa y cinco ingresos en una ventana móvil de diez minutos. Volver a la sesión o aceptar una revancha no consume un ingreso nuevo. Los registros conservan el último identificador y hasta cinco marcas de tiempo.
+
+Las reglas exigen 500 ms entre movimientos del mismo jugador y tres segundos entre propuestas de revancha de una partida. Cada jugada confirmada renueva el plazo de inactividad. Las identidades anónimas se pueden renovar. Estos controles reducen el abuso, pero no fijan un tope global de consumo. Las lecturas de documentos auxiliares desde las reglas pueden consumir cuota incluso cuando se rechaza la operación.
+
+Para pausar el servicio sin desplegar otra versión, usá una cuenta administradora en la consola de Firestore.
+
+1. En la colección `config`, creá el documento `online` con el campo **booleano** `enabled` en `false`. Sin documento, el modo online está habilitado.
+2. Las reglas bloquean el acceso a las partidas y la interfaz escucha el cambio. Comprobá el aviso en dos navegadores. Computadora y Local siguen disponibles. El interruptor requiere que Firestore responda y no corta todo el tráfico.
+3. Cambiá `enabled` a `true` y tocá **Reintentar**. Si la pestaña conserva una partida vigente, intenta recuperarla. Los plazos siguen corriendo durante la pausa.
+
+La aplicación limita la espera a 15 segundos y diferencia falta de red, mantenimiento, límites y fallos del servicio. Una espera agotada no cancela una escritura que ya llegó al servidor. Al reconectar, comprobá el tablero confirmado.
+
 ### Firebase Cloud en Spark
 
-**Compatibilidad de reglas.** Esta versión necesita el archivo `firestore.rules` de la misma revisión. Las reglas anteriores con `replayX` y `replayO` rechazan las nuevas partidas. Terminá las sesiones anteriores y probá las reglas en el emulador antes de actualizar el cliente y las reglas en Cloud. Creá partidas nuevas después del cambio.
+**Compatibilidad de reglas.** Esta versión necesita el archivo `firestore.rules` de la misma revisión. Las versiones previas no incluyen el registro de ingresos ni los nuevos tiempos de actividad. El workflow de Pages publica solo la web. Coordiná la actualización manual de las reglas con la del cliente. Terminá las sesiones anteriores y probá las reglas en el emulador antes de actualizar el cliente y las reglas en Cloud. Creá partidas nuevas después del cambio.
 
 El documento en `games` identifica al solicitante con `invitedBy`, al jugador que rechazó con `declinedBy` y al que salió con `closedBy`. Tras el cierre no se admiten más jugadas. El rival intenta limpiar el documento al recibir el aviso. Si no vuelve, puede quedar un documento vencido.
 
@@ -108,7 +131,7 @@ Las reglas restringen lecturas a participantes y deniegan listados. La entrada p
 ## Verificación
 
 - `npm test` ejecuta las pruebas del motor, incluidas todas las secuencias de X frente a la estrategia de la computadora.
-- `npm run test:rules` requiere el emulador Firestore anterior. Comprueba permisos, concurrencia, turnos, revancha y vencimiento en un proyecto de prueba.
+- `npm run test:rules` requiere el emulador Firestore anterior. Limpia el proyecto emulado demo-tictactoe-rules y comprueba permisos, acceso a Tati, concurrencia, límites, mantenimiento, turnos, revancha y vencimiento.
 - `npm run build` valida TypeScript y genera dist. `npm run preview` sirve esa compilación sin emuladores.
 
 ## Despliegue en GitHub Pages
