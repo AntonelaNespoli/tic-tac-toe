@@ -1,0 +1,126 @@
+import { initializeApp } from "firebase/app";
+import { connectAuthEmulator, getAuth, signInAnonymously } from "firebase/auth";
+import {
+  connectFirestoreEmulator,
+  deleteDoc,
+  doc,
+  getFirestore,
+  onSnapshot,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  type Timestamp,
+} from "firebase/firestore";
+import { empty, inspect, move, type Board } from "./game";
+const env = import.meta.env;
+const emulate = env.DEV && env.VITE_EMULATORS === "true";
+const config = emulate
+  ? {
+      projectId: "demo-tictactoe",
+      apiKey: "demo-tictactoe",
+      appId: "demo-tictactoe",
+    }
+  : {
+      projectId: env.VITE_PROJECT_ID,
+      apiKey: env.VITE_API_KEY,
+      appId: env.VITE_APP_ID,
+    };
+export const configured = !!(config.projectId && config.apiKey && config.appId);
+function setup() {
+  const app = initializeApp(config);
+  const auth = getAuth(app),
+    db = getFirestore(app);
+  if (emulate) {
+    connectAuthEmulator(auth, "http://127.0.0.1:19299", {
+      disableWarnings: true,
+    });
+    connectFirestoreEmulator(db, "127.0.0.1", 18282);
+  }
+  return { auth, db };
+}
+let client: ReturnType<typeof setup>;
+export type Game = {
+  board: Board;
+  xUid: string;
+  oUid: string | null;
+  round: number;
+  replayX: boolean;
+  replayO: boolean;
+  createdAt: Timestamp;
+};
+const reset = () => ({ board: empty(), replayX: false, replayO: false });
+export function invitation() {
+  return btoa(
+    String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))),
+  )
+    .slice(0, 22)
+    .replaceAll("+", "-")
+    .replaceAll("/", "_");
+}
+export async function connect(
+  id: string,
+  operation: "create" | "join" | "resume",
+) {
+  if (!configured || !/^[\w-]{22}$/.test(id)) throw Error("Unavailable");
+  const { auth, db } = (client ??= setup());
+  await auth.authStateReady();
+  const uid = (auth.currentUser ?? (await signInAnonymously(auth)).user).uid;
+  const ref = doc(db, "games", id);
+  if (operation === "create")
+    await setDoc(ref, {
+      ...reset(),
+      createdAt: serverTimestamp(),
+      round: 1,
+      xUid: uid,
+      oUid: null,
+    });
+  if (operation === "join") await updateDoc(ref, { oUid: uid });
+  return {
+    id,
+    uid,
+    leave: () => deleteDoc(ref),
+    watch: (
+      receive: (game: Game) => void,
+      offline: () => void,
+      closed: () => void,
+    ) =>
+      onSnapshot(
+        ref,
+        { includeMetadataChanges: true },
+        (snap) => {
+          if (snap.metadata.hasPendingWrites) return;
+          if (snap.metadata.fromCache) return offline();
+          if (!snap.exists()) return closed();
+          receive(snap.data() as Game);
+        },
+        closed,
+      ),
+    act: (expected: Game, index?: number) =>
+      runTransaction(db, async (tx) => {
+        const g = (await tx.get(ref)).data() as Game | undefined;
+        if (!g || g.round !== expected.round || !g.oUid)
+          throw Error("Stale round");
+        const { finished, turn } = inspect(g.board);
+        if (index !== undefined) {
+          if (
+            finished ||
+            g.board[index] !== 0 ||
+            g.board.some((v, i) => v !== expected.board[i]) ||
+            uid !== (turn === 1 ? g.xUid : g.oUid)
+          )
+            throw Error("Stale move");
+          tx.update(ref, { board: move(g.board, index) });
+        } else if (finished) {
+          if (g.replayX && g.replayO)
+            tx.update(ref, { ...reset(), round: g.round + 1 });
+          else
+            tx.update(
+              ref,
+              uid === g.xUid ? { replayX: true } : { replayO: true },
+            );
+        }
+      }),
+  };
+}
+export type Room = Awaited<ReturnType<typeof connect>>;
