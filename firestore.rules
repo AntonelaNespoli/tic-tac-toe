@@ -5,6 +5,7 @@ service cloud.firestore {
       let path = /databases/$(database)/documents/config/online;
       return !exists(path) || get(path).data.enabled == true;
     }
+    match /guides/tati { allow get: if true; }
     match /config/online { allow get: if true; }
     function live(g) {
       return request.time < g.createdAt + duration.value(g.oUid == null ? 10 : 120, 'm')

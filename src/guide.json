@@ -1,0 +1,15 @@
+{
+  "play": "Elegí Computadora, Local o En línea. X y O se alternan. Alineá tres fichas en horizontal, vertical o diagonal para ganar. Si se llena el tablero sin línea, hay empate.",
+  "share": "En el modo online, creá una partida y tocá Copiar invitación. Podés editar el mensaje antes de compartirlo. Tu rival tiene diez minutos para pegar el código. Mandalo en privado, el primero que entra ocupa la plaza.",
+  "again": "Al terminar, tocá ¿Jugamos otra? Si tu rival acepta, se limpia el tablero y cambia quién empieza. Conservan sus fichas y el marcador de la sesión.",
+  "levels": "En los tres niveles aprovecho una victoria inmediata. En Fácil el resto de las jugadas son al azar. En Normal también bloqueo tu próxima victoria. En Difícil analizo las respuestas posibles con Minimax.",
+  "minimax": "Imaginá que puedo hacer dos líneas de dos fichas a la vez. Tu próxima jugada solo tapa una. Minimax descubre esa ventaja probando cada respuesta hasta una victoria, derrota o empate.",
+  "cache": "Cada turno transforma el tablero en un árbol de jugadas. La función cambia el signo del puntaje al pasar al rival y guarda resultados por tablero para evitar repetir cálculos. Entre las mejores opciones elige al azar.",
+  "stack": "React muestra el tablero y TypeScript define las fichas y los estados. Sass Modules aísla los estilos. Vite separa Firebase de la carga inicial para que puedas jugar contra la computadora sin esperar la conexión.",
+  "sync": "Una transacción lee la ronda y comprueba el turno antes de escribir. Firestore notifica a ambos navegadores con onSnapshot. La ficha provisional se confirma cuando llega el cambio del servidor.",
+  "tests": "Vitest comprueba la lógica del juego. El emulador de Firestore permite ensayar permisos y entradas simultáneas sin tocar producción. GitHub Actions ejecuta las pruebas unitarias y compila antes de publicar en Pages.",
+  "security": "Firebase Auth asigna una identidad anónima. Las reglas controlan la membresía, el turno y cada casilla. App Check ayuda a filtrar solicitudes automatizadas cuando la verificación es obligatoria.",
+  "limits": "Cada identidad puede entrar a cinco partidas en diez minutos y tener una activa. Las revanchas reutilizan la misma partida. Los límites reducen el abuso, pero una identidad nueva tiene su propio cupo.",
+  "outage": "Si se corta la conexión, intentamos recuperar la partida. Si el servicio está en mantenimiento, podés seguir en Computadora o Local. El modo online te deja reintentar.",
+  "about": "Soy Tati, una guía con respuestas escritas de antemano. No uso IA ni envío tus preguntas. Podés revisar el código en GitHub, en AntonelaNespoli/tic-tac-toe."
+}

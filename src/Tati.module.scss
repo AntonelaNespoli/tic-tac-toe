@@ -1,0 +1,154 @@
+.widget {
+  position: fixed;
+  right: 24px;
+  bottom: 20px;
+  z-index: 5;
+}
+.launch {
+  display: grid;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  border: 2px solid #a3baff;
+  border-radius: 50%;
+  background: linear-gradient(#8196ff, #3948bb);
+  padding: 0;
+  box-shadow: 0 6px 28px #0006;
+  font-size: 28px;
+  img {
+    width: 68px;
+    animation: float 3s ease-in-out infinite;
+  }
+  span {
+    position: absolute;
+    right: calc(100% + 10px);
+    font-size: 14px;
+    white-space: nowrap;
+    border: 1px solid #9eacff;
+    background: #142952;
+    border-radius: 16px 16px 3px;
+    padding: 9px 14px;
+  }
+}
+.panel {
+  position: absolute;
+  bottom: 82px;
+  right: 0;
+  background: linear-gradient(145deg, #102850, #041331);
+  border: 2px solid #738ffc;
+  border-radius: 24px;
+  box-shadow: 0 12px 55px #0009;
+  width: min(354px, 94vw);
+  outline: none;
+  > img {
+    position: absolute;
+    bottom: calc(100% - 9px);
+    width: 154px;
+    left: 50%;
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+  button {
+    background: #112950;
+    border: 1px solid #99aaff;
+    padding: 12px;
+    text-align: left;
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+    align-items: center;
+    font-size: 14px;
+  }
+  span {
+    color: #c5d0ff;
+    font-size: 18px;
+  }
+  p {
+    background: linear-gradient(120deg, #465eac, #243a76);
+    border-radius: 16px 16px 16px 2px;
+    padding: 14px;
+    line-height: 1.55;
+    margin: 0;
+  }
+  a {
+    color: #cedaff;
+  }
+  .restart {
+    border: 0;
+    background: none;
+    justify-content: center;
+    color: #c9d6ff;
+    padding: 6px;
+  }
+}
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 24px;
+  padding: 16px 18px 0;
+  button {
+    font-size: 22px;
+    padding: 4px 12px;
+  }
+}
+.content {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  max-height: calc(100dvh - 290px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.question {
+  background: #5869bc;
+  justify-self: end;
+  border-radius: 14px 14px 2px 14px;
+  padding: 10px;
+}
+@keyframes float {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+@media (max-width: 1160px) {
+  .widget {
+    position: relative;
+    display: flex;
+    justify-content: flex-end;
+    bottom: auto;
+    right: auto;
+    margin: 0 auto 16px;
+    width: min(92vw, 390px);
+  }
+  .panel {
+    position: fixed;
+    right: 50%;
+    bottom: 16px;
+    transform: translateX(50%);
+    max-width: 390px;
+  }
+  .content {
+    max-height: calc(100dvh - 215px);
+  }
+  .launch {
+    width: 56px;
+    height: 56px;
+    img {
+      width: 56px;
+    }
+  }
+}
+@media (max-height: 500px) {
+  .panel > img {
+    display: none;
+  }
+  .content {
+    max-height: calc(100dvh - 184px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .launch img {
+    animation: none;
+  }
+}

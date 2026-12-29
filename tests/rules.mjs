@@ -28,6 +28,10 @@ const env = await initializeTestEnvironment({
 });
 try {
   await env.clearFirestore();
+  const guide = doc(env.unauthenticatedContext().firestore(), "guides/tati");
+  await getDoc(guide);
+  await assertFails(setDoc(guide, { play: "changed" }));
+  await assertFails(getDocs(collection(guide.firestore, "guides")));
   const id = randomBytes(16).toString("base64url");
   const game = (ctx) => doc(ctx.firestore(), "games", id);
   const [x, y, z] = ["x", "y", "z"].map((uid) =>

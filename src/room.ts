@@ -253,3 +253,9 @@ export async function connect(...args: Parameters<typeof openRoom>) {
   }
 }
 export type Room = Awaited<ReturnType<typeof connect>>;
+
+export async function readGuide() {
+  if (!configured) return;
+  const { db } = (client ??= setup());
+  return (await getDocFromServer(doc(db, "guides", "tati"))).data();
+}
