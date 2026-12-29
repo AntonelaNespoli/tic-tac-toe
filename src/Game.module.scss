@@ -330,3 +330,209 @@ dialog p {
     text-underline-offset: 4px;
   }
 }
+header {
+  margin-top: 12px;
+  gap: 5px;
+  padding-left: 12px;
+  font-size: 14px;
+  min-height: 56px;
+  transition: background 0.2s;
+}
+header > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+}
+header button {
+  padding: 8px 12px;
+}
+header .primary {
+  background: #ffab39;
+  animation: pop 0.25s;
+}
+.ready {
+  background: #173f46;
+  box-shadow: inset 0 0 0 1px #32867d;
+  .dot {
+    background: #63f7ca;
+    border-radius: 50%;
+    width: 9px;
+    height: 9px;
+    animation: pulse 1.8s infinite;
+  }
+}
+.wait {
+  background: #142747;
+  color: #c7d6f3;
+}
+.wait + section .cell:empty {
+  background: #778aa7;
+  box-shadow: none;
+}
+.dots {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  margin: 0 9px;
+  background: #a6b4ff;
+  box-shadow:
+    -8px 0 #a6b4ff,
+    8px 0 #a6b4ff;
+  animation: fade 1s alternate infinite;
+}
+.won {
+  background: #604318;
+}
+.lost {
+  background: #632f48;
+}
+.tie {
+  background: #373e7a;
+}
+.localX {
+  background: #744013;
+}
+.localO {
+  background: #404f97;
+}
+.controlsBar {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.controlsBar .primary:disabled {
+  background: #ffffff17;
+  color: white;
+  opacity: 1;
+}
+section {
+  position: relative;
+  isolation: isolate;
+}
+.pending span {
+  opacity: 0.55;
+}
+.strike {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+  line {
+    stroke: #fff;
+    stroke-width: 1.4;
+    stroke-linecap: round;
+    stroke-dasharray: 150;
+    animation: draw 0.55s ease-out;
+    filter: drop-shadow(0 1px 2px #102041);
+  }
+  rect {
+    animation: burst 1s ease-out both;
+    opacity: 0;
+  }
+}
+.loss {
+  animation: shake 0.48s ease-out;
+  .cell:not(.win) span {
+    opacity: 0.42;
+  }
+}
+.victory .win,
+.draw .cell {
+  animation: bounce 0.55s;
+}
+@keyframes pulse {
+  50% {
+    box-shadow: 0 0 0 5px #63f7ca24;
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0.25;
+  }
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 150;
+  }
+}
+@keyframes shake {
+  20%,
+  60% {
+    transform: translateX(-5px);
+  }
+  40%,
+  80% {
+    transform: translateX(5px);
+  }
+}
+@keyframes bounce {
+  45% {
+    transform: translateY(-6px) scale(1.03);
+  }
+}
+@keyframes burst {
+  from {
+    transform: scale(0.1);
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+@media (max-width: 400px) {
+  header {
+    font-size: 12px;
+    padding-left: 8px;
+  }
+  header button {
+    font-size: 12px;
+    padding: 6px 8px;
+  }
+  .levels button {
+    padding: 6px 9px;
+  }
+  .levels {
+    gap: 2px;
+  }
+  nav button {
+    font-size: 12px;
+  }
+  footer div {
+    font-size: 13px;
+    padding: 8px 10px;
+  }
+  .actions button {
+    padding: 8px;
+  }
+  main.game {
+    padding: 14px 0;
+  }
+  h1 {
+    font-size: 28px;
+    margin-bottom: 15px;
+  }
+}
+@media (max-width: 355px) {
+  .controlsBar {
+    gap: 4px;
+  }
+  header button {
+    font-size: 11px;
+    padding: 5px;
+  }
+  header {
+    font-size: 11px;
+  }
+  header > div:first-child {
+    gap: 3px;
+  }
+  .dots {
+    margin: 0 6px;
+  }
+}
