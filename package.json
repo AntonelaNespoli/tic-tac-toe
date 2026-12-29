@@ -9,17 +9,19 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource/plus-jakarta-sans": "^5",
+    "firebase": "^12.19.0",
     "react": "^19",
-    "react-dom": "^19",
-    "@fontsource/plus-jakarta-sans": "^5"
+    "react-dom": "^19"
   },
   "devDependencies": {
-    "vite": "^7",
-    "typescript": "^5.9",
-    "sass": "^1",
-    "vitest": "^4",
+    "@firebase/rules-unit-testing": "^5.0.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "prettier": "^3"
+    "prettier": "^3",
+    "sass": "^1",
+    "typescript": "^5.9",
+    "vite": "^7",
+    "vitest": "^4"
   }
 }
