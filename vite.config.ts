@@ -2,6 +2,14 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   base: "./",
+  optimizeDeps: {
+    include: [
+      "firebase/app",
+      "firebase/auth",
+      "firebase/firestore",
+      "firebase/app-check",
+    ],
+  },
   build: {
     rollupOptions: {
       output: {
