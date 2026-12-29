@@ -122,35 +122,55 @@ export async function connect(
         },
         closed,
       ),
-    act: (expected: Game, action: number | "invite" | "accept" | "decline") =>
-      runTransaction(db, async (tx) => {
-        const g = (await tx.get(ref)).data() as Game | undefined;
-        if (!g || g.closedBy || g.round !== expected.round || !g.oUid)
-          throw Error("Stale round");
-        const { finished, turn } = inspect(g.board, g.round);
-        if (typeof action === "number") {
-          const index = action;
-          if (
-            finished ||
-            g.board[index] !== 0 ||
-            g.board.some((v, i) => v !== expected.board[i]) ||
-            uid !== (turn === 1 ? g.xUid : g.oUid)
-          )
-            throw Error("Stale move");
-          tx.update(ref, { board: move(g.board, index, g.round) });
-          return;
-        }
-        if (!finished) throw Error("Incomplete round");
-        if (!g.invitedBy) {
-          if (action !== "invite") throw Error("Invitation expired");
-          tx.update(ref, { invitedBy: uid, declinedBy: null });
-        } else if (g.invitedBy !== uid) {
-          // A simultaneous invitation counts as consent on transaction retry.
-          if (action === "decline")
-            tx.update(ref, { invitedBy: null, declinedBy: uid });
-          else tx.update(ref, { ...reset(), round: g.round + 1 });
-        }
-      }),
+    async act(
+      expected: Game,
+      action: number | "invite" | "accept" | "decline",
+    ) {
+      const commit = (replyOnly = false) =>
+        runTransaction(db, async (tx) => {
+          const g = (await tx.get(ref)).data() as Game | undefined;
+          if (!g || g.closedBy || g.round !== expected.round || !g.oUid)
+            throw Error("Stale round");
+          const { finished, turn } = inspect(g.board, g.round);
+          if (typeof action === "number") {
+            const index = action;
+            if (
+              finished ||
+              g.board[index] !== 0 ||
+              g.board.some((v, i) => v !== expected.board[i]) ||
+              uid !== (turn === 1 ? g.xUid : g.oUid)
+            )
+              throw Error("Stale move");
+            tx.update(ref, { board: move(g.board, index, g.round) });
+            return;
+          }
+          if (!finished) throw Error("Incomplete round");
+          if (!g.invitedBy) {
+            if (replyOnly || action !== "invite")
+              throw Error("Invitation expired");
+            tx.update(ref, { invitedBy: uid, declinedBy: null });
+          } else if (g.invitedBy !== uid) {
+            // A simultaneous invitation counts as consent on transaction retry.
+            if (action === "decline")
+              tx.update(ref, { invitedBy: null, declinedBy: uid });
+            else tx.update(ref, { ...reset(), round: g.round + 1 });
+          }
+        });
+      try {
+        await commit();
+      } catch (error) {
+        // Rules can reject the second invitation before Firestore retries a conflict.
+        // Re-read once and only accept a peer invitation in this exact round.
+        if (
+          action !== "invite" ||
+          !(error instanceof Error) ||
+          !("code" in error) ||
+          error.code !== "permission-denied"
+        )
+          throw error;
+        await commit(true);
+      }
+    },
   };
 }
 export type Room = Awaited<ReturnType<typeof connect>>;
