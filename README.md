@@ -1,17 +1,25 @@
-# Tic Tac Toe
+# Tic Tac Toe · Tatetí
 
-Tres modos de juego con React, TypeScript, Vite y Sass Modules. El motor es independiente de Firebase. El título de la pestaña indica el turno, el resultado y las invitaciones online. Las animaciones respetan la preferencia de movimiento reducido.
+Jugá contra la computadora, compartí el tablero con otra persona o invitá a un rival con un código privado. La interfaz está hecha con React, TypeScript y Sass Modules. Vite carga Firebase al abrir el modo en línea.
+
+| Quiero probar | Qué necesito |
+| --- | --- |
+| Computadora o Local | Node.js y npm |
+| Una partida privada sin servicios externos | [Emuladores de Firebase](#pruebas-aisladas-con-emuladores), Java 21 y Firebase CLI |
+| Una partida entre dispositivos | [Firebase Cloud](#firebase-cloud-en-spark) con autenticación anónima y Firestore |
 
 ## Inicio rápido
 
-Usá Node.js 22.12 o posterior de la serie 22 y npm. Desde la raíz ejecutá
+Usá Node.js 22.12 o posterior de la serie 22 y npm. Si ya tenés el repositorio, ejecutá los últimos dos comandos desde la raíz.
 
 ```sh
+git clone https://github.com/AntonelaNespoli/tic-tac-toe.git
+cd tic-tac-toe
 npm ci
 npm run dev
 ```
 
-Abrí la dirección que imprime Vite. Computadora y Local funcionan sin configurar servicios. X abre las rondas impares y O las pares en los tres modos. Reiniciar repite la ronda actual. Otra ronda conserva los puntos y alterna el inicio.
+Abrí la dirección que imprime Vite, normalmente http://localhost:5173. Computadora y Local funcionan sin configurar servicios. X abre las rondas impares y O las pares en los tres modos. Reiniciar repite la ronda actual. Otra ronda conserva los puntos y alterna el inicio.
 
 ## Computadora y Local
 
@@ -23,7 +31,11 @@ Todas las dificultades aprovechan una victoria inmediata.
 - **Normal** es el nivel inicial. Bloquea las amenazas inmediatas y puede caer en una doble amenaza.
 - **Difícil** usa Minimax con profundidad y elige al azar entre las mejores jugadas equivalentes.
 
+El tablero destaca las tres fichas ganadoras. Las animaciones respetan la preferencia de movimiento reducido del dispositivo.
+
 ## Dos jugadores en línea
+
+El título de la pestaña indica de quién es el turno, el resultado y las invitaciones de revancha.
 
 Elegí una de las configuraciones siguientes. Reiniciá Vite después de cambiar el entorno. Para probar en una sola PC usá una ventana normal y otra privada, o dos perfiles diferentes. Dos pestañas del mismo perfil pueden compartir identidad.
 
@@ -85,6 +97,13 @@ La opción solo se activa con el servidor de desarrollo en localhost, 127.0.0.1 
 #### Seguridad y consumo
 
 Las reglas restringen lecturas a participantes y deniegan listados. La entrada por código se realiza sin leer el documento previamente. Las transacciones comprueban el estado esperado y las reglas validan cada transición, incluidas las nueve casillas. Una sesión anónima puede crear partidas. App Check reduce abuso, pero no garantiza que solo el cliente oficial envíe solicitudes. Supervisá cuotas y documentos huérfanos. El vencimiento corta el acceso y la aplicación intenta limpiar los documentos al confirmar el cierre o vencer el plazo. No hay borrado programado en Spark. Los documentos abandonados pueden requerir limpieza manual.
+
+## Cómo se sincroniza una jugada
+
+1. [El motor](src/game.ts) calcula el turno según la ronda y las casillas ocupadas. La lógica de victoria y empate es compartida por los tres modos.
+2. [La vista online](src/Online.tsx) muestra la ficha de inmediato y bloquea el siguiente toque hasta recibir confirmación.
+3. [La transacción](src/room.ts) comprueba que la ronda y el tablero sigan vigentes. Las [reglas de Firestore](firestore.rules) validan al jugador, la casilla y el cambio permitido.
+4. Una escucha de Firestore actualiza ambos tableros sin recargar. Si la escritura falla, se retira la ficha provisional.
 
 ## Verificación
 
